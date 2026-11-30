@@ -1,0 +1,27 @@
+{
+  // Cloudflare reads this file on every deploy.
+  "name": "shifts",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+
+  // ADMIN_PASSWORD and TURNSTILE_SECRET are NOT set here: they're secrets, set in the
+  // Cloudflare dashboard (Worker → Settings → Variables and Secrets, type "Secret").
+  // See the README.
+
+  // The database. No ID needed: Cloudflare creates it on the first deploy.
+  "d1_databases": [{ "binding": "DB", "database_name": "shifts" }],
+
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+
+  "vars": {
+    // Decides what "today" is, for deadlines and which months are shown.
+    "TIMEZONE": "America/New_York",
+    // Shown at the top of the page and in calendar events.
+    "SITE_TITLE": "futurehooman shifts",
+    // Cloudflare Turnstile (spam protection on the signup form). Leave empty to turn it off.
+    // The matching secret key goes in the TURNSTILE_SECRET secret.
+    "TURNSTILE_SITE_KEY": ""
+  }
+}

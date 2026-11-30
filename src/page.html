@@ -1,0 +1,1109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{SITE_TITLE}}</title>
+<meta name="theme-color" content="#2b4c7e">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f1ec; --panel: #e9e6df; --card: #fff; --ink: #1e2328; --muted: #6b7077;
+    --line: #dedad2; --brand: #2b4c7e; --brand-ink: #fff; --warn: #b5442b; --soon: #a86b00; --ok: #2f7d4f;
+    --lead: #6a4fc2; --full: #2f7d4f; --partial: #a86b00; --shadow: #2b6cb0;
+    --lead-bg: #ece7fb; --full-bg: #e3f2e8; --partial-bg: #f7ecd6; --shadow-bg: #e2ecf7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121417; --panel: #1b1e22; --card: #252a30; --ink: #eceef0; --muted: #9aa0a7;
+      --line: #353a41; --brand: #6f9ad6; --brand-ink: #0e1420; --warn: #ef8a71; --soon: #e0b050; --ok: #6cc28f;
+      --lead: #b4a2f0; --full: #6cc28f; --partial: #e0b050; --shadow: #7fb0e8;
+      --lead-bg: #2e2747; --full-bg: #1f3a2a; --partial-bg: #3d3220; --shadow-bg: #1f3048; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; border-radius: 10px; }
+  button:disabled { opacity: .45; cursor: default; }
+  a { color: var(--brand); }
+  input, select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1.5px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; width: 100%; }
+  textarea { min-height: 70px; resize: vertical; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); border-color: transparent; }
+  [hidden] { display: none !important; }
+
+  header { position: sticky; top: 0; z-index: 10; background: var(--bg);
+    padding: max(10px, env(safe-area-inset-top)) 14px 10px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hbtn { padding: 7px 12px; background: var(--card); border: 1px solid var(--line); font-size: 14px; white-space: nowrap; }
+  .hbtn.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .viewtoggle { display: flex; background: var(--panel); border-radius: 10px; padding: 3px; }
+  .viewtoggle button { padding: 5px 10px; font-size: 14px; font-weight: 600; color: var(--muted); border-radius: 8px; }
+  .viewtoggle button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+  main { max-width: 1100px; margin: 0 auto; padding: 14px 14px max(40px, env(safe-area-inset-bottom)); }
+  .narrow { max-width: 680px; margin-left: auto; margin-right: auto; }
+  h2 { font-size: 22px; margin: 26px 0 10px; }
+  h2:first-child { margin-top: 8px; }
+  h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 22px 0 8px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 14px; }
+  .panel { background: var(--card); border-radius: 16px; padding: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .panel + .panel { margin-top: 12px; }
+  .cta { border: 2px solid var(--brand); }
+  .cta h2 { margin: 0 0 4px; font-size: 20px; }
+  .btn { padding: 12px 18px; font-weight: 600; background: var(--panel); }
+  .btn.primary { background: var(--brand); color: var(--brand-ink); }
+  .btn.danger { color: var(--warn); }
+  .btn.small { padding: 8px 12px; font-size: 14px; }
+  .btn.link { background: none; color: var(--brand); padding: 6px 4px; font-weight: 500; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .spacer { flex: 1; }
+  .empty { color: var(--muted); text-align: center; padding: 30px 10px; }
+
+  /* role badges */
+  .badge { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font-size: 12px; font-weight: 700; flex: none; }
+  .badge.lead { background: var(--lead); color: var(--card); }
+  .badge.full { background: var(--full); color: var(--card); }
+  .badge.partial { background: var(--partial); color: var(--card); }
+  .badge.shadow { background: var(--shadow); color: var(--card); }
+  .person { display: flex; align-items: center; gap: 7px; font-size: 15px; padding: 2px 0; }
+  .person .detail { color: var(--muted); font-size: 13px; }
+  .legend { display: grid; gap: 8px; }
+  .legend div { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+  .legend b { display: block; font-size: 15px; }
+
+  /* published schedule: list (phones) */
+  .days { display: grid; gap: 10px; }
+  .day { background: var(--card); border-radius: 14px; padding: 12px 14px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .day.past { opacity: .55; }
+  .day-head { font-weight: 700; margin-bottom: 4px; }
+  .shift + .shift { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+  .shift-time { font-size: 14px; color: var(--muted); display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .shift-time .spacer { flex: 1; }
+  .addcal { font-size: 13px; color: var(--brand); padding: 2px 4px; }
+  .nobody { font-size: 14px; color: var(--muted); font-style: italic; }
+  /* published schedule: month grid (wide screens) */
+  .grid { display: none; }
+  @media (min-width: 820px) {
+    .days.has-grid { display: none; }
+    .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .grid .dow { font-size: 12px; color: var(--muted); text-align: center; padding: 2px 0 4px; font-weight: 600; }
+    .cell { background: var(--panel); border-radius: 10px; min-height: 92px; padding: 6px; font-size: 13px; opacity: .7; }
+    .cell.has { background: var(--card); opacity: 1; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+    .cell.today { outline: 2px solid var(--brand); }
+    .cell.blank { background: transparent; }
+    .cell .num { font-weight: 700; font-size: 13px; color: var(--muted); }
+    .cell.has .num { color: var(--ink); }
+    .cell .shift { border: 0; margin: 4px 0 0; padding: 4px 0 0; }
+    .cell .shift + .shift { border-top: 1px dashed var(--line); }
+    .cell .shift-time { font-size: 12px; margin: 0 0 2px; }
+    .cell .person { font-size: 13px; gap: 5px; padding: 1px 0; }
+    .cell .badge { width: 17px; height: 17px; font-size: 10px; border-radius: 4px; }
+  }
+
+  /* sheets */
+  .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-end; justify-content: center; z-index: 30; }
+  .sheet-bg.open { display: flex; }
+  @media (min-width: 760px) { .sheet-bg { align-items: center; } .sheet { border-radius: 20px !important; } }
+  .sheet { width: 100%; max-width: 560px; max-height: 94vh; overflow-y: auto; background: var(--card);
+    border-radius: 20px 20px 0 0; padding: 18px 18px max(18px, env(safe-area-inset-bottom)); }
+  .sheet-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .sheet-head h3 { margin: 0; font-size: 20px; flex: 1; text-transform: none; letter-spacing: 0; color: var(--ink); }
+  .x { font-size: 24px; padding: 2px 10px; color: var(--muted); }
+  label.f { display: block; font-size: 14px; color: var(--muted); margin: 14px 0 6px; }
+  .actions { display: flex; gap: 8px; margin-top: 18px; }
+  .actions .primary { flex: 1; }
+  .err { color: var(--warn); font-size: 14px; margin-top: 10px; min-height: 0; }
+  .steps { display: flex; gap: 4px; margin: 4px 0 12px; }
+  .steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+  .steps i.on { background: var(--brand); }
+
+  /* signup: calendar picker */
+  .picker { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; }
+  .picker .dow { font-size: 11px; text-align: center; color: var(--muted); font-weight: 600; }
+  .pday { aspect-ratio: 1 / 1; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 14px; color: var(--muted); position: relative; padding: 0; }
+  .pday.has { background: var(--panel); color: var(--ink); font-weight: 700; border: 2px solid transparent; }
+  .pday.sel { border-color: var(--brand); }
+  .pday .dots { display: flex; gap: 2px; height: 8px; margin-top: 2px; }
+  .pday .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+  .pday .dots i.lead { background: var(--lead); } .pday .dots i.full { background: var(--full); }
+  .pday .dots i.partial { background: var(--partial); } .pday .dots i.shadow { background: var(--shadow); }
+  .dayshifts { margin-top: 14px; }
+  .pshift { border: 1.5px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 10px; }
+  .pshift-head { font-weight: 650; margin-bottom: 8px; }
+  .roles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .rolebtn { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1.5px solid var(--line); background: var(--bg);
+    font-size: 14px; text-align: left; border-radius: 10px; }
+  .rolebtn.on.lead { background: var(--lead-bg); border-color: var(--lead); }
+  .rolebtn.on.full { background: var(--full-bg); border-color: var(--full); }
+  .rolebtn.on.partial { background: var(--partial-bg); border-color: var(--partial); }
+  .rolebtn.on.shadow { background: var(--shadow-bg); border-color: var(--shadow); }
+  .rolebtn.none { grid-column: 1 / -1; justify-content: center; color: var(--muted); }
+  .rolebtn.none.on { background: var(--panel); color: var(--ink); border-color: var(--ink); }
+  .bigchoice { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .bigchoice button { padding: 18px 0; font-size: 22px; font-weight: 700; border: 2px solid var(--line); background: var(--bg); border-radius: 14px; }
+  .bigchoice button.on { border-color: var(--brand); background: var(--brand); color: var(--brand-ink); }
+  .reassure { background: var(--panel); border-radius: 12px; padding: 12px; font-size: 14px; margin-top: 14px; }
+  .picklist { display: grid; gap: 6px; margin-top: 6px; }
+  .linkbox { display: flex; gap: 6px; margin-top: 8px; }
+  .linkbox input { font-size: 13px; }
+
+  /* admin */
+  .months { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .chip { padding: 7px 12px; border-radius: 999px; background: var(--card); border: 1px solid var(--line);
+    font-size: 14px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+  .chip.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .stage { display: flex; gap: 4px; margin: 14px 0 6px; }
+  .stage div { flex: 1; text-align: center; font-size: 12px; font-weight: 600; padding: 6px 2px; border-radius: 8px; background: var(--panel); color: var(--muted); }
+  .stage div.done { color: var(--ink); }
+  .stage div.now { background: var(--brand); color: var(--brand-ink); }
+  .stagebar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+  .shiftrow { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .shiftrow:last-child { border-bottom: 0; }
+  .shiftrow .what { flex: 1; min-width: 0; }
+  .addform { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .addform .full { grid-column: 1 / -1; }
+  .addform label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 3px; }
+  @media (max-width: 420px) { .addform { grid-template-columns: 1fr 1fr; } .addform .date { grid-column: 1 / -1; } }
+  .cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); margin-top: 8px; }
+  .scard { background: var(--card); border-radius: 16px; padding: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); border-top: 5px solid var(--line); }
+  .scard.cov-red { border-top-color: var(--warn); } .scard.cov-amber { border-top-color: var(--soon); } .scard.cov-green { border-top-color: var(--ok); }
+  .scard.off { opacity: .6; border-top-color: var(--line); }
+  .scard-head { display: flex; gap: 8px; align-items: flex-start; }
+  .scard-head .what { flex: 1; }
+  .scard-head b { display: block; }
+  .pill { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; display: inline-block; margin-top: 4px; }
+  .pill.red { background: var(--warn); color: var(--card); } .pill.amber { background: var(--soon); color: var(--card); }
+  .pill.green { background: var(--ok); color: var(--card); } .pill.grey { background: var(--panel); color: var(--muted); }
+  .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .switch input { width: auto; }
+  .cand { display: flex; align-items: center; gap: 8px; padding: 7px 4px; border-radius: 10px; width: 100%; text-align: left; }
+  .cand:hover { background: var(--bg); }
+  .cand .tick { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--line); flex: none; display: grid; place-items: center; font-size: 14px; color: transparent; }
+  .cand.on .tick { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+  .cand .nm { flex: 1; min-width: 0; }
+  .cand .nm small { display: block; color: var(--muted); font-size: 12px; }
+  .cand .cnt { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .cand.maxed:not(.on) { opacity: .38; }
+  .cand.over .cnt { color: var(--soon); font-weight: 700; }
+  .cand.dropped .nm { text-decoration: line-through; }
+  .dropnote { background: var(--panel); border-left: 3px solid var(--warn); border-radius: 8px; padding: 8px; font-size: 13px; margin: 2px 0 6px 30px; }
+  .cardlist { margin-top: 8px; }
+  table.people { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.people th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px; border-bottom: 1px solid var(--line); }
+  table.people td { padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.people tr.unplaced td:first-child { box-shadow: inset 3px 0 0 var(--soon); }
+  .scroll { overflow-x: auto; }
+  .logline { font-size: 13px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  details summary { cursor: pointer; color: var(--muted); font-size: 14px; padding: 6px 0; }
+  .toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg);
+    padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 50; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">{{SITE_TITLE}}</h1>
+  <div class="viewtoggle" id="viewToggle" hidden>
+    <button data-view="public">Schedule</button><button data-view="admin">Admin</button>
+  </div>
+  <button class="hbtn" id="adminBtn">Admin</button>
+</header>
+
+<main id="publicView"></main>
+<main id="adminView" hidden></main>
+
+<div class="sheet-bg" id="sheetBg"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+// ---------- tiny helpers ----------
+const $ = (s) => document.querySelector(s);
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'html') throw new Error('no html');
+    else if (v === true) el.setAttribute(k, '');
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid === null || kid === undefined || kid === false) continue;
+    el.append(kid instanceof Node ? kid : String(kid));
+  }
+  return el;
+}
+const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
+
+const ROLES = ['lead', 'full', 'partial', 'shadow'];
+const ROLE = {
+  lead:    { letter: 'L', name: 'Shift Lead',    desc: 'Responsible for setting up and shutting down.' },
+  full:    { letter: 'F', name: 'Full shift',    desc: 'There for the whole shift.' },
+  partial: { letter: 'P', name: 'Partial shift', desc: 'There for part of it (say which part).' },
+  shadow:  { letter: 'S', name: 'Shadowing',     desc: 'There to watch and learn. Not responsible for anything.' },
+};
+const badge = (role) => h('span', { class: 'badge ' + role, title: ROLE[role].name, 'aria-label': ROLE[role].name }, ROLE[role].letter);
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function dateObj(ymd) { const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d); }
+const fmtDay = (ymd) => dateObj(ymd).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+const fmtDayLong = (ymd) => dateObj(ymd).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+function fmtTime(hm) {
+  const [hh, mm] = hm.split(':').map(Number);
+  const h12 = hh % 12 === 0 ? 12 : hh % 12;
+  return (mm ? `${h12}:${String(mm).padStart(2, '0')}` : `${h12}`) + (hh < 12 ? 'am' : 'pm');
+}
+const fmtRange = (s) => `${fmtTime(s.start)}–${fmtTime(s.end)}`;
+const shiftTitle = (s) => `${fmtRange(s)}${s.label ? ' · ' + s.label : ''}`;
+function monthName(ym) { const [y, m] = ym.split('-').map(Number); return new Date(y, m - 1, 15).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }); }
+const monthShort = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(y, m - 1, 15).toLocaleDateString('en-US', { month: 'long' }); };
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+// ---------- who is this phone? (personal token) ----------
+const TOKEN_KEY = 'shifts_me';
+function storedToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; } }
+function saveToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch {} }
+// A personal edit link looks like  https://…/#me=<token>. The part after # never reaches the server logs.
+(function takeTokenFromLink() {
+  const m = location.hash.match(/^#me=([A-Za-z0-9_-]{20,100})$/);
+  if (m) { saveToken(m[1]); history.replaceState(null, '', location.pathname + location.search); }
+})();
+const personalLink = (t) => `${location.origin}${location.pathname}#me=${t}`;
+
+// ---------- API ----------
+async function api(method, path, body) {
+  const headers = { 'x-shifts': '1' };
+  const tok = storedToken();
+  if (tok) headers['x-me'] = tok;
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' });
+  let data = {};
+  try { data = await res.json(); } catch {}
+  if (!res.ok) { const e = new Error(data.error || `Something went wrong (${res.status}).`); e.status = res.status; throw e; }
+  return data;
+}
+
+// ---------- state ----------
+let PUB = null;          // /api/public
+let ADMIN = null;        // admin name when logged in
+let VIEW = 'public';
+try { VIEW = sessionStorage.getItem('shifts_view') || 'public'; } catch {}
+
+// ---------- sheets ----------
+function openSheet(title, ...body) {
+  put($('#sheet'), h('div', { class: 'sheet-head' }, h('h3', {}, title), h('button', { class: 'x', 'aria-label': 'Close', onclick: closeSheet }, '×')), ...body);
+  $('#sheetBg').classList.add('open');
+  $('#sheet').scrollTop = 0;
+}
+function closeSheet() { $('#sheetBg').classList.remove('open'); onSheetClose && onSheetClose(); onSheetClose = null; }
+let onSheetClose = null;
+$('#sheetBg').addEventListener('click', (e) => { if (e.target.id === 'sheetBg') closeSheet(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#sheetBg').classList.contains('open')) closeSheet(); });
+
+// ======================================================================
+// PUBLIC VIEW
+// ======================================================================
+async function loadPublic() {
+  try { PUB = await api('GET', '/api/public'); }
+  catch (e) { put($('#publicView'), h('div', { class: 'empty' }, e.message)); return; }
+  document.title = PUB.title;
+  renderPublic();
+}
+
+function renderPublic() {
+  const d = PUB;
+  const parts = [];
+
+  // Your upcoming shifts
+  if (d.me && d.me.shifts.length) {
+    parts.push(h('section', { class: 'narrow' },
+      h('h2', {}, 'Your shifts'),
+      h('div', { class: 'days' }, d.me.shifts.map((s) => h('div', { class: 'day' },
+        h('div', { class: 'day-head' }, fmtDayLong(s.date)),
+        h('div', { class: 'shift-time' }, shiftTitle(s)),
+        h('div', { class: 'person' }, badge(s.role), ROLE[s.role].name, s.detail ? h('span', { class: 'detail' }, s.detail) : null),
+        s.dropped
+          ? h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'small muted' }, 'You told us you can’t make it. An organizer will sort it out.'),
+              h('button', { class: 'btn link small', onclick: () => dropout(s, true) }, 'Undo'))
+          : h('div', { class: 'row', style: 'margin-top:8px' },
+              h('button', { class: 'btn small', onclick: () => addToCalendar(s) }, 'Add to my calendar'),
+              h('button', { class: 'btn small danger', onclick: () => dropout(s, false) }, 'Can’t make it'))
+      )))
+    ));
+  }
+
+  // Published months
+  if (d.published.length) {
+    for (const m of d.published) parts.push(renderPublishedMonth(m, d.today));
+    parts.push(h('p', { class: 'small muted narrow', style: 'text-align:center;margin-top:14px' },
+      h('button', { class: 'btn link small', onclick: subscribeSheet }, 'Subscribe to this calendar'), ' to see the schedule in Google, Apple or Outlook calendar.'));
+  }
+
+  // Signups
+  const signupBlocks = d.signups.map((m) => renderSignupCard(m));
+  if (signupBlocks.length) parts.push(h('section', { class: 'narrow' }, h('h2', {}, 'Sign up to help'), signupBlocks));
+
+  if (!d.published.length && !d.signups.length) {
+    parts.push(h('div', { class: 'empty narrow' }, h('b', { style: 'display:block;font-size:20px;color:var(--ink);margin-bottom:6px' }, 'Nothing scheduled yet'),
+      'When signups for next month open, they’ll appear here.'));
+  }
+
+  // How it works
+  parts.push(h('section', { class: 'narrow' },
+    h('h3', {}, 'How it works'),
+    h('div', { class: 'panel small' },
+      h('ol', { style: 'margin:0;padding-left:20px;line-height:1.6' },
+        h('li', {}, 'Each month we post the possible shift dates here.'),
+        h('li', {}, 'You mark the ones you ', h('i', {}, 'could'), ' do, in whatever role suits you, and how many you’d like.'),
+        h('li', {}, 'Organizers build the schedule. It shows up on this page, with who’s on each shift.')),
+      h('div', { class: 'legend', style: 'margin-top:14px' }, ROLES.map((r) => h('div', {}, badge(r), h('span', {}, h('b', {}, ROLE[r].name), ROLE[r].desc)))))
+  ));
+
+  if (d.me) {
+    parts.push(h('p', { class: 'small muted narrow', style: 'text-align:center;margin-top:20px' },
+      `This device remembers you as ${d.me.name}. `,
+      h('button', { class: 'btn link small', onclick: showMyLink }, 'My personal link'), ' · ',
+      h('button', { class: 'btn link small', onclick: forgetMe }, 'Not you?')));
+  }
+
+  put($('#publicView'), parts);
+}
+
+function personRow(p) {
+  return h('div', { class: 'person' }, badge(p.role), h('span', {}, p.name), p.detail ? h('span', { class: 'detail' }, p.detail) : null);
+}
+function shiftBlock(s, { compact }) {
+  return h('div', { class: 'shift' },
+    h('div', { class: 'shift-time' }, h('span', {}, compact ? fmtRange(s) : shiftTitle(s)), h('span', { class: 'spacer' }),
+      compact ? null : h('button', { class: 'addcal', onclick: () => addToCalendar(s) }, '+ Calendar')),
+    compact && s.label ? h('div', { class: 'small muted', style: 'margin:-2px 0 2px' }, s.label) : null,
+    s.people.length ? s.people.map(personRow) : h('div', { class: 'nobody' }, 'No one yet'));
+}
+
+function renderPublishedMonth(m, today) {
+  const byDate = {};
+  for (const s of m.shifts) (byDate[s.date] ||= []).push(s);
+  const dates = Object.keys(byDate).sort();
+
+  // List (phones; also the fallback)
+  const list = h('div', { class: 'days has-grid' }, dates.length ? dates.map((d) => h('div', { class: 'day' + (d < today ? ' past' : '') },
+    h('div', { class: 'day-head' }, fmtDayLong(d)),
+    byDate[d].map((s) => shiftBlock(s, { compact: false })))) : h('div', { class: 'empty' }, 'No shifts this month.'));
+
+  // Month grid (wide screens)
+  const [y, mo] = m.ym.split('-').map(Number);
+  const first = new Date(y, mo - 1, 1);
+  const daysIn = new Date(y, mo, 0).getDate();
+  const cells = DOW.map((x) => h('div', { class: 'dow' }, x));
+  for (let i = 0; i < first.getDay(); i++) cells.push(h('div', { class: 'cell blank' }));
+  for (let dd = 1; dd <= daysIn; dd++) {
+    const ymd = `${m.ym}-${String(dd).padStart(2, '0')}`;
+    const ss = byDate[ymd] || [];
+    cells.push(h('div', { class: 'cell' + (ss.length ? ' has' : '') + (ymd === today ? ' today' : '') },
+      h('div', { class: 'num' }, dd), ss.map((s) => shiftBlock(s, { compact: true }))));
+  }
+  const grid = h('div', { class: 'grid' }, cells);
+  return h('section', {}, h('h2', {}, m.label), list, grid);
+}
+
+function renderSignupCard(m) {
+  const mine = PUB.me && PUB.me.responses[m.id];
+  if (!m.accepting) {
+    return h('div', { class: 'panel' },
+      h('b', {}, `${m.label}: signups are closed`),
+      h('div', { class: 'small muted', style: 'margin-top:4px' },
+        mine ? 'Thanks for signing up! Organizers are putting the schedule together. It’ll appear on this page.'
+             : 'Organizers are putting the schedule together. It’ll appear on this page. If you’d still like to help, contact an organizer.'));
+  }
+  const count = mine ? mine.availability.length : 0;
+  return h('div', { class: 'panel cta' },
+    h('h2', {}, mine ? `You’re signed up for ${monthShort(m.ym)}` : `${m.label} signups are open`),
+    h('div', { class: 'muted small' },
+      mine ? `You marked ${count} shift${count === 1 ? '' : 's'} you could do and said you'd like ${mine.max_shifts === '3+' ? '3 or more' : mine.max_shifts}. You can change this until signups close.`
+           : `Tell us which of the ${m.shifts.length} possible shifts you could help with. It takes about 2 minutes.`),
+    m.deadline ? h('div', { class: 'small', style: 'margin-top:6px;font-weight:600' }, `Sign up by ${fmtDayLong(m.deadline)}`) : null,
+    h('div', { class: 'row', style: 'margin-top:12px' },
+      h('button', { class: 'btn primary', onclick: () => startSignup(m) }, mine ? 'Change my answers' : 'Sign up')));
+}
+
+// ---------- add to calendar / subscribe ----------
+function gcalDates(s) {
+  const end = s.end <= s.start ? (() => { const d = dateObj(s.date); d.setDate(d.getDate() + 1); return d.toLocaleDateString('en-CA'); })() : s.date;
+  const f = (d, t) => d.replace(/-/g, '') + 'T' + t.replace(':', '') + '00';
+  return `${f(s.date, s.start)}/${f(end, s.end)}`;
+}
+function addToCalendar(s) {
+  const id = s.shift_id || s.id;
+  const people = (s.people || []).map((p) => `${ROLE[p.role].name}: ${p.name}${p.detail ? ' (' + p.detail + ')' : ''}`).join('\n');
+  const g = new URL('https://calendar.google.com/calendar/render');
+  g.searchParams.set('action', 'TEMPLATE');
+  g.searchParams.set('text', `${PUB.title}: ${s.label ? s.label + ' shift' : 'shift'}`);
+  g.searchParams.set('dates', gcalDates(s));
+  g.searchParams.set('ctz', 'America/New_York');
+  g.searchParams.set('details', (people ? people + '\n\n' : '') + location.origin + '/');
+  openSheet('Add to my calendar',
+    h('p', { class: 'muted small' }, `${fmtDayLong(s.date)}, ${shiftTitle(s)}`),
+    h('div', { style: 'display:grid;gap:8px' },
+      h('a', { class: 'btn primary', style: 'text-align:center;text-decoration:none', href: g.toString(), target: '_blank', rel: 'noopener' }, 'Google Calendar'),
+      h('a', { class: 'btn', style: 'text-align:center;text-decoration:none;color:var(--ink)', href: `/shift/${id}.ics` }, 'Apple / Outlook / other (.ics file)')),
+    h('p', { class: 'small muted' }, 'This adds a copy to your calendar. If the schedule changes later, the copy won’t update. To always see the latest, subscribe to the whole calendar instead.'),
+    h('button', { class: 'btn link small', onclick: subscribeSheet }, 'Subscribe to the whole calendar'));
+}
+function subscribeSheet() {
+  const https = `${location.origin}/calendar.ics`;
+  const webcal = https.replace(/^https?:/, 'webcal:');
+  const google = `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`;
+  const box = h('input', { value: https, readonly: true, onfocus: (e) => e.target.select() });
+  openSheet('Subscribe to the schedule',
+    h('p', { class: 'small muted' }, 'Every published shift shows up in your calendar and stays updated. Calendar apps check for changes every few hours, so very recent changes can take a while to appear.'),
+    h('div', { style: 'display:grid;gap:8px' },
+      h('a', { class: 'btn primary', style: 'text-align:center;text-decoration:none', href: google, target: '_blank', rel: 'noopener' }, 'Google Calendar'),
+      h('a', { class: 'btn', style: 'text-align:center;text-decoration:none;color:var(--ink)', href: webcal }, 'Apple Calendar / Outlook')),
+    h('label', { class: 'f' }, 'Or copy the calendar address:'),
+    h('div', { class: 'linkbox' }, box, h('button', { class: 'btn small', onclick: () => copy(https) }, 'Copy')));
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast('Copied'); }
+  catch { toast('Couldn’t copy. Press and hold the text to copy it.'); }
+}
+
+// ---------- my link / forget / dropout ----------
+function showMyLink() {
+  const link = personalLink(storedToken());
+  openSheet('Your personal link',
+    h('p', { class: 'small muted' }, 'Open this link on any phone or computer to see your shifts and change your answers. Keep it to yourself: anyone with it can change your signups.'),
+    h('div', { class: 'linkbox' }, h('input', { value: link, readonly: true, onfocus: (e) => e.target.select() }), h('button', { class: 'btn small', onclick: () => copy(link) }, 'Copy')));
+}
+function forgetMe() {
+  openSheet('Not you?',
+    h('p', {}, `This device will forget ${PUB.me.name}. Their signups stay as they are.`),
+    h('p', { class: 'small muted' }, 'If this is you, you can get back in later with your personal link.'),
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Cancel'),
+      h('button', { class: 'btn primary', onclick: () => { saveToken(''); closeSheet(); loadPublic(); } }, 'Forget me on this device')));
+}
+function dropout(s, undo) {
+  if (undo) {
+    api('POST', `/api/assignments/${s.assignment_id}/dropout`, { undo: true }).then(() => { toast('Done'); loadPublic(); }).catch((e) => toast(e.message));
+    return;
+  }
+  const note = h('textarea', { placeholder: 'Optional: anything organizers should know?', maxlength: 300 });
+  const err = h('div', { class: 'err' });
+  openSheet('Can’t make it?',
+    h('p', {}, `${fmtDayLong(s.date)}, ${shiftTitle(s)}`),
+    h('p', { class: 'small muted' }, 'We’ll let the organizers know so they can find someone else. Thanks for telling us.'),
+    note, err,
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Never mind'),
+      h('button', { class: 'btn primary', onclick: async (e) => {
+        e.target.disabled = true;
+        try { await api('POST', `/api/assignments/${s.assignment_id}/dropout`, { note: note.value }); closeSheet(); toast('Organizers have been told'); loadPublic(); }
+        catch (x) { err.textContent = x.message; e.target.disabled = false; }
+      } }, 'I can’t make it')));
+}
+
+// ---------- signup wizard ----------
+let W = null; // wizard state
+
+function startSignup(m) {
+  const me = PUB.me;
+  const mine = me && me.responses[m.id];
+  W = {
+    month: m,
+    step: mine ? 2 : 1,
+    name: me ? me.name : '', phone: me ? me.phone : '', email: me ? me.email : '',
+    picks: Object.fromEntries((mine ? mine.availability : []).map((a) => [a.shift_id, { role: a.role, detail: a.detail }])),
+    max: mine ? mine.max_shifts : '',
+    note: mine ? mine.note : '',
+    editing: !!mine,
+    day: null,
+    turnstile: '',
+  };
+  const dates = [...new Set(m.shifts.map((s) => s.date))].sort();
+  W.day = dates[0];
+  renderWizard();
+}
+
+function wizardFrame(title, stepNo, body, footer) {
+  const steps = h('div', { class: 'steps' }, [1, 2, 3, 4].map((i) => h('i', { class: i <= stepNo ? 'on' : '' })));
+  openSheet(title, steps, body, footer);
+  onSheetClose = () => { W = null; };
+}
+
+function renderWizard() {
+  if (!W) return;
+  const err = h('div', { class: 'err' });
+  const back = (to) => h('button', { class: 'btn', onclick: () => { W.step = to; renderWizard(); } }, 'Back');
+  const next = (label, check) => h('button', { class: 'btn primary', onclick: () => { const msg = check(); if (msg) { err.textContent = msg; return; } W.step++; renderWizard(); } }, label);
+
+  if (W.step === 1) {
+    const name = h('input', { value: W.name, autocomplete: 'name', maxlength: 80, oninput: (e) => (W.name = e.target.value) });
+    const phone = h('input', { value: W.phone, type: 'tel', autocomplete: 'tel', maxlength: 40, oninput: (e) => (W.phone = e.target.value) });
+    const email = h('input', { value: W.email, type: 'email', autocomplete: 'email', maxlength: 120, oninput: (e) => (W.email = e.target.value) });
+    wizardFrame(`${W.month.label} signup`, 1,
+      h('div', {},
+        h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 1 of 4: about you'),
+        h('label', { class: 'f' }, 'Your name'), name,
+        h('label', { class: 'f' }, 'Phone'), phone,
+        h('label', { class: 'f' }, 'Email'), email,
+        h('p', { class: 'small muted' }, 'Phone or email is fine, whichever you prefer. Only organizers see it. The public schedule shows your first name and last initial.'),
+        err),
+      h('div', { class: 'actions' }, next('Next', () => {
+        if (!W.name.trim()) return 'Please enter your name.';
+        if (!W.phone.trim() && !W.email.trim()) return 'Please enter a phone number or email so organizers can reach you.';
+        if (W.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(W.email.trim())) return 'That email address doesn’t look right.';
+        return '';
+      })));
+    setTimeout(() => name.focus(), 50);
+    return;
+  }
+
+  if (W.step === 2) {
+    wizardFrame(`${W.month.label} signup`, 2, renderPicker(err), h('div', { class: 'actions' },
+      W.editing ? null : back(1),
+      next('Next', () => {
+        const ids = Object.keys(W.picks);
+        if (!ids.length && !W.editing) return 'Pick at least one shift you could help with.';
+        for (const id of ids) if (W.picks[id].role === 'partial' && !W.picks[id].detail.trim()) {
+          const s = W.month.shifts.find((x) => x.id == id); W.day = s.date; renderWizard();
+          return 'For partial shifts, please say which part you can do.';
+        }
+        return '';
+      })));
+    return;
+  }
+
+  if (W.step === 3) {
+    const n = Object.keys(W.picks).length;
+    if (!n && W.editing) { W.step = 4; renderWizard(); return; } // withdrawing: skip
+    const choice = h('div', { class: 'bigchoice' }, ['1', '2', '3+'].map((v) => h('button', { class: W.max === v ? 'on' : '', onclick: () => { W.max = v; renderWizard(); } }, v)));
+    const note = h('textarea', { placeholder: 'Optional: anything organizers should know? (e.g. “Prefer evenings”, “Happy to lead if needed”)', maxlength: 500, oninput: (e) => (W.note = e.target.value) }, W.note);
+    wizardFrame(`${W.month.label} signup`, 3,
+      h('div', {},
+        h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 3 of 4'),
+        h('h2', { style: 'font-size:19px;margin:8px 0 0' }, `How many shifts would you like in ${monthShort(W.month.ym)}?`),
+        choice,
+        h('div', { class: 'reassure' }, `You marked ${n} shift${n === 1 ? '' : 's'} you `, h('i', {}, 'could'), ' do. That’s not a promise to do all of them. Organizers will only put you on about as many as you choose here.'),
+        h('label', { class: 'f' }, 'Note for organizers'), note, err),
+      h('div', { class: 'actions' }, back(2), next('Next', () => (W.max ? '' : 'Please choose how many.'))));
+    return;
+  }
+
+  if (W.step === 4) {
+    const picks = W.month.shifts.filter((s) => W.picks[s.id]);
+    const ts = h('div', { style: 'margin-top:14px' });
+    const submit = h('button', { class: 'btn primary', onclick: () => submitSignup(submit, err) }, picks.length ? (W.editing ? 'Save changes' : 'Submit') : 'Withdraw from this month');
+    wizardFrame(`${W.month.label} signup`, 4,
+      h('div', {},
+        h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 4 of 4: check and submit'),
+        h('div', { class: 'panel', style: 'background:var(--bg);margin-top:10px' },
+          h('b', {}, W.name), h('div', { class: 'small muted' }, [W.phone, W.email].filter((x) => x.trim()).join(' · ')),
+          h('button', { class: 'btn link small', onclick: () => { W.step = 1; renderWizard(); } }, 'Edit')),
+        picks.length
+          ? [h('h3', {}, `Shifts you could do (${picks.length})`),
+             h('div', { class: 'picklist' }, picks.map((s) => h('div', { class: 'person' }, badge(W.picks[s.id].role),
+               h('span', {}, `${fmtDay(s.date)}, ${shiftTitle(s)}`), W.picks[s.id].detail ? h('span', { class: 'detail' }, W.picks[s.id].detail) : null))),
+             h('p', { class: 'small' }, `You’d like ${W.max === '3+' ? '3 or more shifts' : W.max === '1' ? '1 shift' : '2 shifts'}.`),
+             W.note.trim() ? h('p', { class: 'small muted' }, `Note: ${W.note}`) : null]
+          : h('p', {}, 'You haven’t picked any shifts, so this will take you off the list for this month.'),
+        ts, err),
+      h('div', { class: 'actions' }, back(picks.length ? 3 : 2), submit));
+    if (PUB.turnstile_site_key && !storedToken()) mountTurnstile(ts);
+    return;
+  }
+
+  if (W.step === 5) {
+    const tok = storedToken();
+    const link = personalLink(tok);
+    wizardFrame(W.withdrawn ? 'You’re off the list' : `Thanks, ${W.name.trim().split(/\s+/)[0]}!`, 4,
+      h('div', {},
+        W.withdrawn
+          ? h('p', {}, `You won’t be scheduled for ${monthShort(W.month.ym)}. You can sign up again until signups close.`)
+          : h('p', {}, `We’ve got your availability for ${monthShort(W.month.ym)}. Once organizers finish the schedule, it’ll appear on this page.`),
+        h('div', { class: 'panel', style: 'background:var(--bg)' },
+          h('b', {}, 'Save your personal link'),
+          h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'This device will remember you. To change your answers from a different phone or computer, use this link. Keep it to yourself.'),
+          h('div', { class: 'linkbox' }, h('input', { value: link, readonly: true, onfocus: (e) => e.target.select() }), h('button', { class: 'btn small', onclick: () => copy(link) }, 'Copy')))),
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: closeSheet }, 'Done')));
+  }
+}
+
+function renderPicker(err) {
+  const m = W.month;
+  const byDate = {};
+  for (const s of m.shifts) (byDate[s.date] ||= []).push(s);
+  const dates = Object.keys(byDate).sort();
+  const [y, mo] = m.ym.split('-').map(Number);
+  const first = new Date(y, mo - 1, 1);
+  const daysIn = new Date(y, mo, 0).getDate();
+
+  const cells = DOW.map((x) => h('div', { class: 'dow' }, x[0]));
+  for (let i = 0; i < first.getDay(); i++) cells.push(h('div'));
+  for (let dd = 1; dd <= daysIn; dd++) {
+    const ymd = `${m.ym}-${String(dd).padStart(2, '0')}`;
+    const ss = byDate[ymd];
+    if (!ss) { cells.push(h('div', { class: 'pday' }, dd)); continue; }
+    cells.push(h('button', { class: 'pday has' + (W.day === ymd ? ' sel' : ''), 'aria-label': fmtDayLong(ymd), onclick: () => { W.day = ymd; renderWizard(); } },
+      dd, h('span', { class: 'dots' }, ss.map((s) => h('i', { class: W.picks[s.id] ? W.picks[s.id].role : '' })))));
+  }
+
+  const idx = dates.indexOf(W.day);
+  const dayShifts = (byDate[W.day] || []).map((s) => {
+    const pick = W.picks[s.id];
+    const detail = pick && pick.role === 'partial'
+      ? h('input', { placeholder: 'Which part? e.g. “from 3pm” or “first hour”', value: pick.detail, maxlength: 120, style: 'margin-top:8px',
+          oninput: (e) => { pick.detail = e.target.value; } })
+      : null;
+    const setRole = (role) => {
+      if (role) W.picks[s.id] = { role, detail: W.picks[s.id] ? W.picks[s.id].detail : '' }; else delete W.picks[s.id];
+      renderWizard();
+      if (role === 'partial') setTimeout(() => { const i = document.querySelector('.pshift.cur input'); if (i) i.focus(); }, 30);
+    };
+    return h('div', { class: 'pshift' + (pick && pick.role === 'partial' ? ' cur' : '') },
+      h('div', { class: 'pshift-head' }, shiftTitle(s)),
+      h('div', { class: 'roles' },
+        ROLES.map((r) => h('button', { class: `rolebtn ${r}` + (pick && pick.role === r ? ' on' : ''), onclick: () => setRole(r) }, badge(r), ROLE[r].name)),
+        h('button', { class: 'rolebtn none' + (!pick ? ' on' : ''), onclick: () => setRole(null) }, 'Can’t make it')),
+      detail);
+  });
+
+  const n = Object.keys(W.picks).length;
+  return h('div', {},
+    h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 2 of 4: tap each highlighted day and pick how you could help'),
+    h('details', { class: 'small' }, h('summary', {}, 'What do the roles mean?'),
+      h('div', { class: 'legend', style: 'margin:6px 0 4px' }, ROLES.map((r) => h('div', {}, badge(r), h('span', {}, h('b', {}, ROLE[r].name), ROLE[r].desc))))),
+    h('div', { class: 'picker' }, cells),
+    h('div', { class: 'dayshifts' },
+      h('div', { class: 'row' }, h('b', {}, W.day ? fmtDayLong(W.day) : ''), h('span', { class: 'spacer' }),
+        idx < dates.length - 1 ? h('button', { class: 'btn link small', onclick: () => { W.day = dates[idx + 1]; renderWizard(); } }, 'Next day →') : null),
+      dayShifts),
+    h('p', { class: 'small muted', style: 'margin-top:12px' }, n ? `${n} shift${n === 1 ? '' : 's'} picked so far.` : 'No shifts picked yet. Days you skip count as “can’t make it”.'),
+    err);
+}
+
+let turnstileLoading = null;
+function mountTurnstile(el) {
+  W.turnstile = '';
+  const render = () => window.turnstile.render(el, { sitekey: PUB.turnstile_site_key, callback: (t) => { if (W) W.turnstile = t; } });
+  if (window.turnstile) return render();
+  if (!turnstileLoading) turnstileLoading = new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    sc.onload = res; sc.onerror = rej; document.head.append(sc);
+  });
+  turnstileLoading.then(render).catch(() => { el.textContent = 'Couldn’t load the spam check. Please refresh the page.'; });
+}
+
+async function submitSignup(btn, err) {
+  const picks = W.month.shifts.filter((s) => W.picks[s.id]).map((s) => ({ shift_id: s.id, role: W.picks[s.id].role, detail: W.picks[s.id].detail || '' }));
+  btn.disabled = true; err.textContent = '';
+  try {
+    const out = await api('POST', '/api/signup', {
+      month_id: W.month.id, name: W.name, phone: W.phone, email: W.email,
+      max_shifts: W.max, note: W.note, availability: picks, turnstile: W.turnstile,
+    });
+    if (out.token) saveToken(out.token);
+    W.withdrawn = !!out.withdrawn;
+    W.step = 5;
+    renderWizard();
+    loadPublic();
+  } catch (e) {
+    err.textContent = e.message; btn.disabled = false;
+    if (window.turnstile && PUB.turnstile_site_key) try { window.turnstile.reset(); } catch {}
+  }
+}
+
+// ======================================================================
+// ADMIN
+// ======================================================================
+let AM = { months: [], monthId: null, detail: null };
+try { AM.monthId = parseInt(sessionStorage.getItem('shifts_month') || '', 10) || null; } catch {}
+
+function setView(v) {
+  VIEW = v;
+  try { sessionStorage.setItem('shifts_view', v); } catch {}
+  $('#publicView').hidden = v !== 'public';
+  $('#adminView').hidden = v !== 'admin';
+  for (const b of document.querySelectorAll('#viewToggle button')) b.classList.toggle('on', b.dataset.view === v);
+  if (v === 'admin') loadAdmin(); else loadPublic();
+}
+for (const b of document.querySelectorAll('#viewToggle button')) b.addEventListener('click', () => setView(b.dataset.view));
+
+function renderHeader() {
+  $('#viewToggle').hidden = !ADMIN;
+  $('#adminBtn').textContent = ADMIN ? 'Log out' : 'Admin';
+}
+$('#adminBtn').addEventListener('click', () => (ADMIN ? logout() : loginSheet()));
+
+function loginSheet() {
+  let savedName = ''; try { savedName = localStorage.getItem('shifts_admin_name') || ''; } catch {}
+  const name = h('input', { value: savedName, autocomplete: 'nickname', placeholder: 'e.g. Rick', maxlength: 40 });
+  const pw = h('input', { type: 'password', autocomplete: 'current-password' });
+  const err = h('div', { class: 'err' });
+  const go = async (e) => {
+    e && e.preventDefault();
+    err.textContent = '';
+    try {
+      const out = await api('POST', '/api/admin/login', { name: name.value, password: pw.value });
+      try { localStorage.setItem('shifts_admin_name', out.name); } catch {}
+      ADMIN = out.name; closeSheet(); renderHeader(); setView('admin');
+    } catch (x) { err.textContent = x.message; }
+  };
+  openSheet('Admin login', h('form', { onsubmit: go },
+    h('label', { class: 'f' }, 'Your name (shows in the change history)'), name,
+    h('label', { class: 'f' }, 'Admin password'), pw, err,
+    h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'submit' }, 'Log in'))));
+  setTimeout(() => (savedName ? pw : name).focus(), 50);
+}
+async function logout() {
+  try { await api('POST', '/api/admin/logout', {}); } catch {}
+  ADMIN = null; renderHeader(); setView('public');
+}
+
+async function loadAdmin() {
+  try {
+    const out = await api('GET', '/api/admin/months');
+    AM.months = out.months; AM.today = out.today;
+    if (!AM.months.some((m) => m.id === AM.monthId)) AM.monthId = pickDefaultMonth();
+    AM.detail = AM.monthId ? await api('GET', `/api/admin/months/${AM.monthId}`) : null;
+  } catch (e) {
+    if (e.status === 401) { ADMIN = null; renderHeader(); setView('public'); toast('Please log in again.'); return; }
+    put($('#adminView'), h('div', { class: 'empty' }, e.message)); return;
+  }
+  renderAdmin();
+}
+function pickDefaultMonth() {
+  // The earliest month that isn't published yet, else the latest one.
+  const unpublished = AM.months.filter((m) => m.status !== 'published').sort((a, b) => a.ym.localeCompare(b.ym));
+  return (unpublished[0] || AM.months[0] || {}).id || null;
+}
+function selectMonth(id) { AM.monthId = id; try { sessionStorage.setItem('shifts_month', id); } catch {} loadAdmin(); }
+
+const STAGES = [
+  ['draft', 'Draft'], ['open', 'Signups open'], ['scheduling', 'Scheduling'], ['published', 'Published'],
+];
+
+function renderAdmin() {
+  const chips = h('div', { class: 'months' },
+    [...AM.months].sort((a, b) => a.ym.localeCompare(b.ym)).map((m) => h('button', { class: 'chip' + (m.id === AM.monthId ? ' on' : ''), onclick: () => selectMonth(m.id) },
+      m.label, h('span', { class: 'small', style: 'opacity:.7' }, STAGES.find((s) => s[0] === m.status)[1]))),
+    h('button', { class: 'chip', onclick: newMonthSheet }, '+ New month'));
+
+  if (!AM.detail) {
+    put($('#adminView'), chips, h('div', { class: 'empty' }, h('b', { style: 'display:block;font-size:20px;color:var(--ink);margin-bottom:6px' }, 'No months yet'),
+      'Start by adding next month, then add its possible shifts.'));
+    return;
+  }
+  const d = AM.detail, m = d.month;
+  const si = STAGES.findIndex((s) => s[0] === m.status);
+  const stage = h('div', { class: 'stage' }, STAGES.map((s, i) => h('div', { class: i < si ? 'done' : i === si ? 'now' : '' }, s[1])));
+
+  const parts = [chips, h('h2', {}, m.label), stage, stageActions(d)];
+
+  if (m.status === 'draft' || m.status === 'open') parts.push(shiftEditor(d));
+  if (m.status !== 'draft') {
+    parts.push(h('h3', {}, m.status === 'open' ? `Shift cards (${d.people.filter((p) => p.responded).length} people so far)` : 'Shift cards'));
+    if (m.status === 'open') parts.push(h('p', { class: 'small muted', style: 'margin-top:-4px' }, 'You can start assigning while signups are open. Nothing is public until you publish.'));
+    parts.push(cardsView(d));
+    parts.push(peopleTable(d));
+  }
+  parts.push(h('details', { style: 'margin-top:20px' }, h('summary', {}, 'Change history'),
+    d.log.length ? d.log.map((l) => h('div', { class: 'logline' }, h('span', { class: 'muted' }, new Date(l.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' · ' + (l.by || '') + ': '), l.text))
+      : h('div', { class: 'small muted' }, 'Nothing yet.')));
+  parts.push(h('div', { style: 'margin-top:24px' }, h('button', { class: 'btn small danger', onclick: () => deleteMonth(m) }, `Delete ${m.label}…`)));
+  put($('#adminView'), parts);
+}
+
+function stageActions(d) {
+  const m = d.month;
+  const running = d.shifts.filter((s) => s.running);
+  const setStatus = async (status) => { try { await api('PATCH', `/api/admin/months/${m.id}`, { status }); toast('Saved'); loadAdmin(); } catch (e) { toast(e.message); } };
+  const confirmSheet = (title, text, label, fn) => openSheet(title, ...[].concat(text).map((t) => h('p', {}, t)),
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Cancel'), h('button', { class: 'btn primary', onclick: () => { closeSheet(); fn(); } }, label)));
+  const deadline = h('input', { type: 'date', value: m.deadline || '', style: 'width:auto', onchange: async (e) => {
+    try { await api('PATCH', `/api/admin/months/${m.id}`, { deadline: e.target.value || null }); toast('Deadline saved'); loadAdmin(); } catch (x) { toast(x.message); }
+  } });
+  const bar = h('div', { class: 'stagebar' });
+  if (m.status === 'draft') {
+    put(bar,
+      h('span', { class: 'small muted' }, 'Volunteers can’t see this month yet. Add the possible shifts, set a deadline, then open signups.'),
+      h('div', { class: 'row', style: 'width:100%' }, h('label', { class: 'small muted' }, 'Signup deadline'), deadline, h('span', { class: 'spacer' }),
+        h('button', { class: 'btn primary', disabled: !d.shifts.length, onclick: () => confirmSheet('Open signups?',
+          [`${d.shifts.length} shift${d.shifts.length === 1 ? '' : 's'} will appear on the public page for anyone to sign up.`, m.deadline ? `Signups close at the end of ${fmtDayLong(m.deadline)}.` : 'There’s no deadline set. You can close signups by hand.'],
+          'Open signups', () => setStatus('open')) }, 'Open signups →')));
+  } else if (m.status === 'open') {
+    const closed = m.deadline && AM.today > m.deadline;
+    put(bar,
+      h('span', { class: 'small muted' }, closed ? 'The deadline has passed, so the form no longer accepts signups.' : 'Volunteers can sign up now. Share the page link with the community.'),
+      h('div', { class: 'row', style: 'width:100%' }, h('label', { class: 'small muted' }, 'Deadline'), deadline,
+        h('button', { class: 'btn small', onclick: () => copy(location.origin + '/') }, 'Copy page link'), h('span', { class: 'spacer' }),
+        h('button', { class: 'btn link small', onclick: () => setStatus('draft') }, '← Back to draft'),
+        h('button', { class: 'btn primary', onclick: () => confirmSheet('Close signups?', 'The form will close and you can finish the schedule. You can reopen it later.', 'Close signups', () => setStatus('scheduling')) }, 'Close signups →')));
+  } else if (m.status === 'scheduling') {
+    const noLead = running.filter((s) => !d.assignments.some((a) => a.shift_id === s.id && a.role === 'lead' && !a.dropped));
+    put(bar,
+      h('span', { class: 'small muted' }, 'Tick people on each card. Untick “Running” on days you won’t do. Nothing is public until you publish.'),
+      h('div', { class: 'row', style: 'width:100%' }, h('span', { class: 'spacer' }),
+        h('button', { class: 'btn link small', onclick: () => setStatus('open') }, '← Reopen signups'),
+        h('button', { class: 'btn primary', disabled: !running.length, onclick: () => confirmSheet('Publish the schedule?',
+          [`${running.length} shift${running.length === 1 ? '' : 's'} will appear on the public page and in the calendar feed, with first names and last initials.`,
+           noLead.length ? `Heads up: ${noLead.length} shift${noLead.length === 1 ? ' has' : 's have'} no lead yet (${noLead.map((s) => fmtDay(s.date)).join(', ')}).` : null].filter(Boolean),
+          'Publish', () => setStatus('published')) }, 'Publish →')));
+  } else {
+    const drops = d.assignments.filter((a) => a.dropped).length;
+    put(bar,
+      h('span', { class: 'small muted' }, 'Live on the public page. Changes you make below show up right away.'),
+      drops ? h('span', { class: 'pill red' }, `${drops} can’t make it`) : null,
+      h('div', { class: 'row', style: 'width:100%' }, h('span', { class: 'spacer' }),
+        h('button', { class: 'btn link small', onclick: () => confirmSheet('Unpublish?', 'The schedule will disappear from the public page and calendar feed until you publish again.', 'Unpublish', () => setStatus('scheduling')) }, 'Unpublish')));
+  }
+  return bar;
+}
+
+let lastShiftInput = { start: '17:00', end: '20:00', label: '' };
+function shiftEditor(d) {
+  const m = d.month;
+  const [y, mo] = m.ym.split('-').map(Number);
+  const lastDay = new Date(y, mo, 0).getDate();
+  const date = h('input', { type: 'date', min: `${m.ym}-01`, max: `${m.ym}-${lastDay}` });
+  const start = h('input', { type: 'time', value: lastShiftInput.start, step: 900 });
+  const end = h('input', { type: 'time', value: lastShiftInput.end, step: 900 });
+  const label = h('input', { placeholder: 'Label (optional), e.g. Afternoon', value: lastShiftInput.label, maxlength: 40 });
+  const err = h('div', { class: 'err' });
+  const add = async () => {
+    err.textContent = '';
+    try {
+      await api('POST', `/api/admin/months/${m.id}/shifts`, { date: date.value, start: start.value, end: end.value, label: label.value });
+      lastShiftInput = { start: start.value, end: end.value, label: label.value };
+      toast('Shift added'); await loadAdmin();
+    } catch (e) { err.textContent = e.message; }
+  };
+  const rows = d.shifts.map((s) => h('div', { class: 'shiftrow' },
+    h('div', { class: 'what' }, h('b', {}, fmtDay(s.date)), ' ', h('span', { class: 'muted' }, shiftTitle(s))),
+    h('button', { class: 'btn small', onclick: () => editShiftSheet(m, s) }, 'Edit'),
+    h('button', { class: 'btn small danger', onclick: () => deleteShift(s) }, 'Delete')));
+  const body = h('div', { class: 'panel' },
+    rows.length ? rows : h('div', { class: 'small muted' }, 'No shifts yet. Add the possible dates and times below.'),
+    h('div', { class: 'addform' },
+      h('div', { class: 'date' }, h('label', {}, 'Date'), date),
+      h('div', {}, h('label', {}, 'Start'), start),
+      h('div', {}, h('label', {}, 'End'), end),
+      h('div', { class: 'full' }, label),
+      h('div', { class: 'full' }, h('button', { class: 'btn primary', style: 'width:100%', onclick: add }, '+ Add shift'))),
+    err);
+  const title = `Possible shifts (${d.shifts.length})`;
+  if (m.status === 'open') return h('details', {}, h('summary', {}, title + ': add or change'), body);
+  return h('section', {}, h('h3', {}, title), body);
+}
+
+function editShiftSheet(m, s) {
+  const [y, mo] = m.ym.split('-').map(Number);
+  const date = h('input', { type: 'date', value: s.date, min: `${m.ym}-01`, max: `${m.ym}-${new Date(y, mo, 0).getDate()}` });
+  const start = h('input', { type: 'time', value: s.start, step: 900 });
+  const end = h('input', { type: 'time', value: s.end, step: 900 });
+  const label = h('input', { value: s.label, maxlength: 40 });
+  const err = h('div', { class: 'err' });
+  openSheet('Edit shift',
+    h('label', { class: 'f' }, 'Date'), date,
+    h('div', { class: 'row', style: 'flex-wrap:nowrap' }, h('div', { style: 'flex:1' }, h('label', { class: 'f' }, 'Start'), start), h('div', { style: 'flex:1' }, h('label', { class: 'f' }, 'End'), end)),
+    h('label', { class: 'f' }, 'Label (optional)'), label,
+    m.status !== 'draft' ? h('p', { class: 'small muted' }, 'People who already signed up for this shift stay signed up for the new time. Let them know if it changes a lot.') : null,
+    err,
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Cancel'),
+      h('button', { class: 'btn primary', onclick: async () => {
+        try { await api('PATCH', `/api/admin/shifts/${s.id}`, { date: date.value, start: start.value, end: end.value, label: label.value }); closeSheet(); toast('Saved'); loadAdmin(); }
+        catch (e) { err.textContent = e.message; }
+      } }, 'Save')));
+}
+function deleteShift(s) {
+  const signed = AM.detail.availability.filter((a) => a.shift_id === s.id).length;
+  openSheet('Delete this shift?',
+    h('p', {}, `${fmtDayLong(s.date)}, ${shiftTitle(s)}`),
+    signed ? h('p', { class: 'small', style: 'color:var(--warn)' }, `${signed} ${signed === 1 ? 'person has' : 'people have'} marked this shift. Consider unticking “Running” on its card instead.`) : null,
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Cancel'),
+      h('button', { class: 'btn primary', onclick: async () => { try { await api('DELETE', `/api/admin/shifts/${s.id}`); closeSheet(); toast('Deleted'); loadAdmin(); } catch (e) { toast(e.message); } } }, 'Delete')));
+}
+function deleteMonth(m) {
+  openSheet(`Delete ${m.label}?`,
+    h('p', {}, 'It disappears from the public page and the admin list. (Nothing is erased; it can be recovered from the database if needed.)'),
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Cancel'),
+      h('button', { class: 'btn primary', onclick: async () => { try { await api('DELETE', `/api/admin/months/${m.id}`); closeSheet(); AM.monthId = null; loadAdmin(); } catch (e) { toast(e.message); } } }, 'Delete')));
+}
+function newMonthSheet() {
+  const taken = new Set(AM.months.map((m) => m.ym));
+  const opts = [];
+  const t = new Date();
+  for (let i = 0; i < 8; i++) {
+    const d = new Date(t.getFullYear(), t.getMonth() + i, 1);
+    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    if (!taken.has(ym)) opts.push(ym);
+  }
+  const sel = h('select', {}, opts.map((ym, i) => h('option', { value: ym, selected: i === (opts[0] === `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}` ? 1 : 0) }, monthName(ym))));
+  const err = h('div', { class: 'err' });
+  openSheet('New month', h('label', { class: 'f' }, 'Which month?'), sel, err,
+    h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: async () => {
+      try { const out = await api('POST', '/api/admin/months', { ym: sel.value }); closeSheet(); selectMonth(out.id); } catch (e) { err.textContent = e.message; }
+    } }, 'Create')));
+}
+
+// ---------- shift cards ----------
+function monthCounts(d) {
+  // How many running shifts each person is on this month (not counting "can't make it").
+  const running = new Set(d.shifts.filter((s) => s.running).map((s) => s.id));
+  const n = {};
+  for (const a of d.assignments) if (running.has(a.shift_id) && !a.dropped) n[a.volunteer_id] = (n[a.volunteer_id] || 0) + 1;
+  return n;
+}
+function coverage(d, s) {
+  const on = d.assignments.filter((a) => a.shift_id === s.id && !a.dropped);
+  const leads = on.filter((a) => a.role === 'lead').length;
+  const helpers = on.filter((a) => a.role === 'full' || a.role === 'partial').length;
+  const shadows = on.filter((a) => a.role === 'shadow').length;
+  let text = leads ? `Lead + ${helpers}` : 'No lead';
+  if (shadows) text += ` (+${shadows} shadow)`;
+  const cls = !leads ? 'red' : helpers ? 'green' : 'amber';
+  return { cls, text };
+}
+
+function cardsView(d) {
+  if (!d.shifts.length) return h('div', { class: 'empty' }, 'No shifts in this month yet.');
+  const counts = monthCounts(d);
+  const people = Object.fromEntries(d.people.map((p) => [p.volunteer_id, p]));
+  const availCount = {};
+  for (const a of d.availability) availCount[a.volunteer_id] = (availCount[a.volunteer_id] || 0) + 1;
+
+  return h('div', { class: 'cards' }, d.shifts.map((s) => {
+    const cov = coverage(d, s);
+    const avail = d.availability.filter((a) => a.shift_id === s.id);
+    const assigned = d.assignments.filter((a) => a.shift_id === s.id);
+    // Everyone relevant to this shift: marked it, or assigned to it.
+    const rows = new Map();
+    for (const a of avail) rows.set(a.volunteer_id, { vid: a.volunteer_id, role: a.role, detail: a.detail, asg: null });
+    for (const a of assigned) {
+      const r = rows.get(a.volunteer_id) || { vid: a.volunteer_id, role: a.role, detail: a.detail, extra: true };
+      r.asg = a; r.role = a.role; if (a.detail) r.detail = a.detail;
+      rows.set(a.volunteer_id, r);
+    }
+    const list = [...rows.values()].sort((x, y) => ROLES.indexOf(x.role) - ROLES.indexOf(y.role) || (people[x.vid]?.name || '').localeCompare(people[y.vid]?.name || ''));
+
+    const runToggle = h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: s.running, onchange: async (e) => {
+      try { await api('PATCH', `/api/admin/shifts/${s.id}`, { running: e.target.checked }); loadAdmin(); } catch (x) { toast(x.message); }
+    } }), 'Running');
+
+    const body = s.running ? h('div', { class: 'cardlist' },
+      list.length ? list.map((r) => candRow(d, s, r, people[r.vid], counts[r.vid] || 0, availCount[r.vid] || 0)) : h('div', { class: 'small muted', style: 'padding:6px 4px' }, 'No one has marked this shift.'),
+      h('button', { class: 'btn link small', onclick: () => addPersonSheet(d, s) }, '+ Add someone')) : h('div', { class: 'small muted', style: 'padding-top:6px' }, `Not running. ${avail.length} ${avail.length === 1 ? 'person' : 'people'} had marked it.`);
+
+    return h('div', { class: `scard ${s.running ? 'cov-' + cov.cls : 'off'}` },
+      h('div', { class: 'scard-head' },
+        h('div', { class: 'what' }, h('b', {}, fmtDay(s.date)), h('span', { class: 'small muted' }, shiftTitle(s)),
+          h('div', {}, s.running ? h('span', { class: 'pill ' + cov.cls }, cov.text) : h('span', { class: 'pill grey' }, 'Not running'))),
+        runToggle),
+      body);
+  }));
+}
+
+function candRow(d, s, r, p, count, availN) {
+  if (!p) return null;
+  const on = !!r.asg;
+  const max = p.max;
+  const maxed = max !== null && count >= max;
+  const over = max !== null && count > max;
+  const dropped = r.asg && r.asg.dropped;
+  const cnt = p.max_shifts ? `${count} of ${p.max_shifts}` : (count ? `${count} assigned` : 'added by hand');
+  const toggle = async () => {
+    try {
+      if (on) await api('DELETE', `/api/admin/assignments/${r.asg.id}`);
+      else await api('POST', `/api/admin/shifts/${s.id}/assign`, { volunteer_id: r.vid, role: r.role, detail: r.detail });
+      loadAdmin();
+    } catch (e) { toast(e.message); }
+  };
+  const row = h('button', { class: 'cand' + (on ? ' on' : '') + (maxed ? ' maxed' : '') + (over ? ' over' : '') + (dropped ? ' dropped' : ''), onclick: toggle,
+      title: maxed && !on ? `${p.name} already has ${count} (wants ${p.max_shifts})` : '' },
+    h('span', { class: 'tick' }, '✓'), badge(r.role),
+    h('span', { class: 'nm' }, p.name, r.detail ? h('small', {}, r.detail) : null),
+    h('span', { class: 'cnt' }, cnt));
+  if (!dropped) return row;
+  return h('div', {}, row, h('div', { class: 'dropnote' },
+    h('b', {}, 'Can’t make it anymore'), r.asg.dropout_note ? `: “${r.asg.dropout_note}”` : '',
+    h('div', { class: 'row', style: 'margin-top:4px' },
+      h('button', { class: 'btn small', onclick: toggle }, 'Take off shift'),
+      h('button', { class: 'btn small', onclick: async () => { try { await api('PATCH', `/api/admin/assignments/${r.asg.id}`, { keep: true }); loadAdmin(); } catch (e) { toast(e.message); } } }, 'Keep on'))));
+}
+
+async function addPersonSheet(d, s) {
+  let all = [];
+  try { all = (await api('GET', '/api/admin/volunteers')).volunteers; } catch (e) { toast(e.message); return; }
+  const already = new Set(d.assignments.filter((a) => a.shift_id === s.id).map((a) => a.volunteer_id));
+  const sel = h('select', {}, h('option', { value: '' }, 'Choose someone…'),
+    all.filter((v) => !already.has(v.id)).map((v) => h('option', { value: v.id }, v.name + (v.phone || v.email ? ` (${v.phone || v.email})` : ''))),
+    h('option', { value: 'new' }, '+ Someone new…'));
+  const newName = h('input', { placeholder: 'Full name', maxlength: 80 });
+  const newContact = h('input', { placeholder: 'Phone or email (optional)', maxlength: 120 });
+  const newBox = h('div', { hidden: true }, h('label', { class: 'f' }, 'Name'), newName, h('label', { class: 'f' }, 'Contact'), newContact);
+  sel.addEventListener('change', () => { newBox.hidden = sel.value !== 'new'; });
+  const role = h('select', {}, ROLES.map((r) => h('option', { value: r, selected: r === 'full' }, ROLE[r].name)));
+  const detail = h('input', { placeholder: 'Which part?', maxlength: 120, hidden: true });
+  role.addEventListener('change', () => { detail.hidden = role.value !== 'partial'; });
+  const err = h('div', { class: 'err' });
+  openSheet('Add someone',
+    h('p', { class: 'small muted' }, `${fmtDayLong(s.date)}, ${shiftTitle(s)}. For people who didn’t use the form, e.g. they texted you.`),
+    h('label', { class: 'f' }, 'Person'), sel, newBox,
+    h('label', { class: 'f' }, 'Role'), role, detail, err,
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Cancel'),
+      h('button', { class: 'btn primary', onclick: async () => {
+        err.textContent = '';
+        try {
+          let vid = sel.value;
+          if (!vid) { err.textContent = 'Choose someone.'; return; }
+          if (vid === 'new') {
+            const c = newContact.value.trim();
+            const isEmail = c.includes('@');
+            vid = (await api('POST', '/api/admin/volunteers', { name: newName.value, phone: isEmail ? '' : c, email: isEmail ? c : '' })).id;
+          }
+          await api('POST', `/api/admin/shifts/${s.id}/assign`, { volunteer_id: vid, role: role.value, detail: detail.value });
+          closeSheet(); loadAdmin();
+        } catch (e) { err.textContent = e.message; }
+      } }, 'Add')));
+}
+
+function peopleTable(d) {
+  if (!d.people.length) return null;
+  const counts = monthCounts(d);
+  const availCount = {};
+  for (const a of d.availability) availCount[a.volunteer_id] = (availCount[a.volunteer_id] || 0) + 1;
+  const rows = [...d.people].sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
+    const n = counts[p.volunteer_id] || 0;
+    const unplaced = p.responded && n === 0;
+    return h('tr', { class: unplaced ? 'unplaced' : '' },
+      h('td', {}, h('b', {}, p.name), h('div', { class: 'small muted' }, `shows as “${p.public_name}”`)),
+      h('td', {}, p.phone ? h('div', {}, h('a', { href: 'tel:' + p.phone }, p.phone)) : null, p.email ? h('div', {}, h('a', { href: 'mailto:' + p.email }, p.email)) : null),
+      h('td', {}, p.max_shifts || '–'),
+      h('td', {}, p.responded ? availCount[p.volunteer_id] || 0 : '–'),
+      h('td', { style: p.max !== null && n > p.max ? 'color:var(--soon);font-weight:700' : '' }, n),
+      h('td', { class: 'small' }, p.note || ''));
+  });
+  return h('section', {},
+    h('h3', {}, `People (${d.people.length})`),
+    h('div', { class: 'panel scroll' }, h('table', { class: 'people' },
+      h('thead', {}, h('tr', {}, ['Name', 'Contact', 'Wants', 'Could do', 'Assigned', 'Note'].map((t) => h('th', {}, t)))),
+      h('tbody', {}, rows))),
+    h('p', { class: 'small muted' }, 'A bar on the left means they signed up but aren’t on any shift yet.'));
+}
+
+// ---------- start ----------
+(async function start() {
+  try { ADMIN = (await api('GET', '/api/admin/whoami')).name || null; } catch { ADMIN = null; }
+  renderHeader();
+  setView(ADMIN && VIEW === 'admin' ? 'admin' : 'public');
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#sheetBg').classList.contains('open')) (VIEW === 'admin' ? loadAdmin() : loadPublic()); });
+})();
+</script>
+</body>
+</html>
