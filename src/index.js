@@ -661,7 +661,8 @@ app.post('/api/signup', async (c) => {
   if (!name) return bad(c, 'Please enter your name.');
   if (!email) return bad(c, 'Please enter your email. We’ll send your confirmation and schedule there.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad(c, 'That email address doesn’t look right.');
-  if (phone && phone.replace(/\D/g, '').length < 7) return bad(c, 'That phone number doesn’t look right.');
+  if (!phone) return bad(c, 'Please enter your phone number.');
+  if (phone.replace(/\D/g, '').length < 7) return bad(c, 'That phone number doesn’t look right.');
   const maxShifts = MAX_CHOICES.includes(String(b.max_shifts)) ? String(b.max_shifts) : null;
   const note = str(b.note, 500);
 

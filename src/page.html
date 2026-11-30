@@ -568,7 +568,7 @@ function startSignup(m) {
   const mine = me && me.responses[m.id];
   W = {
     month: m,
-    step: mine ? 2 : 1,
+    step: mine && me.email && me.phone ? 2 : 1,
     name: me ? me.name : '', phone: me ? me.phone : '', email: me ? me.email : '',
     picks: Object.fromEntries((mine ? mine.availability : []).map((a) => [a.shift_id, { role: a.role, detail: a.detail }])),
     // Shifts answered "Can't make it". Everyone must answer every shift before going on.
@@ -606,13 +606,15 @@ function renderWizard() {
         h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 1 of 4: about you'),
         h('label', { class: 'f' }, 'Your name'), name,
         h('label', { class: 'f' }, 'Email'), email,
-        h('label', { class: 'f' }, 'Phone (optional)'), phone,
+        h('label', { class: 'f' }, 'Phone'), phone,
         h('p', { class: 'small muted' }, (PUB.email_enabled ? 'We’ll email your confirmation and, later, your schedule. ' : '') + 'If you’re a shift lead, your phone number will be shared with the people on your shift; otherwise only admins can see contact info.'),
         err),
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: async (e) => {
         const msg = !W.name.trim() ? 'Please enter your name.'
           : !W.email.trim() ? 'Please enter your email.'
-          : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(W.email.trim()) ? 'That email address doesn’t look right.' : '';
+          : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(W.email.trim()) ? 'That email address doesn’t look right.'
+          : !W.phone.trim() ? 'Please enter your phone number.'
+          : W.phone.replace(/\D/g, '').length < 7 ? 'That phone number doesn’t look right.' : '';
         if (msg) { err.textContent = msg; return; }
         // On a device that doesn't know them: have they signed up before with this email?
         const addr = W.email.trim().toLowerCase();
