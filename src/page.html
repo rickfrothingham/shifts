@@ -307,7 +307,17 @@ async function api(method, path, body) {
   const tok = storedToken();
   if (tok) headers['x-me'] = tok;
   if (body !== undefined) headers['content-type'] = 'application/json';
-  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin' });
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 15000);
+  let res;
+  try {
+    res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', signal: ctl.signal });
+  } catch (e) {
+    throw new Error(e.name === 'AbortError' ? 'The server took too long to answer. Check your connection (some work or school networks block new websites) and try again.' : 'Couldn’t reach the server. Check your connection (some work or school networks block new websites) and try again.');
+  } finally { clearTimeout(timer); }
+  if (!(res.headers.get('content-type') || '').includes('application/json') && res.ok) {
+    throw new Error('Got an unexpected answer from the server (possibly a network filter page). Try again on another network.');
+  }
   let data = {};
   try { data = await res.json(); } catch {}
   if (!res.ok) { const e = new Error(data.error || `Something went wrong (${res.status}).`); e.status = res.status; throw e; }
@@ -335,10 +345,12 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#shee
 // PUBLIC VIEW
 // ======================================================================
 async function loadPublic() {
+  if (!PUB) put($('#publicView'), h('div', { class: 'empty' }, 'Loading…'));
   try { PUB = await api('GET', '/api/public'); }
   catch (e) { put($('#publicView'), h('div', { class: 'empty' }, e.message)); return; }
   document.title = PUB.title;
-  renderPublic();
+  try { renderPublic(); }
+  catch (e) { console.error(e); put($('#publicView'), h('div', { class: 'empty' }, `Something went wrong showing this page: ${e.message}`)); }
 }
 
 function renderPublic() {
@@ -815,7 +827,12 @@ async function logout() {
   ADMIN = null; renderHeader(); setView('public');
 }
 
+function adminError(msg) {
+  put($('#adminView'), h('div', { class: 'empty' }, h('b', { style: 'display:block;font-size:18px;color:var(--ink);margin-bottom:8px' }, 'The admin page couldn’t load'),
+    h('div', {}, msg), h('button', { class: 'btn primary', style: 'margin-top:14px', onclick: loadAdmin }, 'Try again')));
+}
 async function loadAdmin() {
+  if (!$('#adminView').childElementCount) put($('#adminView'), h('div', { class: 'empty' }, 'Loading…'));
   try {
     const out = await api('GET', '/api/admin/months');
     AM.months = out.months; AM.today = out.today;
@@ -823,9 +840,10 @@ async function loadAdmin() {
     AM.detail = typeof AM.monthId === 'number' ? await api('GET', `/api/admin/months/${AM.monthId}`) : null;
   } catch (e) {
     if (e.status === 401) { ADMIN = null; renderHeader(); setView('public'); toast('Please log in again.'); return; }
-    put($('#adminView'), h('div', { class: 'empty' }, e.message)); return;
+    adminError(e.message); return;
   }
-  renderAdmin();
+  try { renderAdmin(); }
+  catch (e) { console.error(e); adminError(`Something went wrong showing this page: ${e.message}`); }
 }
 function pickDefaultMonth() {
   // This month, unless it's already published and a later month still needs work.
