@@ -902,7 +902,7 @@ async function notifyState(db, monthId) {
     // People who said "can't make it" still count as on the shift until an admin takes them off,
     // so saying it doesn't by itself trigger a "your shifts changed" email.
     `SELECT a.volunteer_id, a.role, a.detail, a.dropout_at, s.id AS shift_id, s.date, s.start_time, s.end_time, s.label,
-            v.name, v.email
+            v.name, v.email, v.phone
      FROM assignments a JOIN shifts s ON s.id = a.shift_id JOIN volunteers v ON v.id = a.volunteer_id
      WHERE s.month_id = ? AND s.deleted_at IS NULL AND s.running = 1 AND a.removed_at IS NULL AND v.deleted_at IS NULL
      ORDER BY s.date, s.start_time, s.id`
@@ -910,7 +910,8 @@ async function notifyState(db, monthId) {
   const told = Object.fromEntries((await db.prepare('SELECT volunteer_id, summary FROM notified WHERE month_id = ?').bind(monthId).all()).results.map((r) => [r.volunteer_id, r.summary]));
   const people = {};
   const leadOf = {};
-  for (const r of rows) if (r.role === 'lead' && !r.dropout_at) leadOf[r.shift_id] = publicName(r.name);
+  // The lead's name, plus their phone if they gave one, for the other people on that shift.
+  for (const r of rows) if (r.role === 'lead' && !r.dropout_at) leadOf[r.shift_id] = publicName(r.name) + (r.phone ? ` (${r.phone})` : '');
   for (const r of rows) {
     const p = (people[r.volunteer_id] ||= { volunteer_id: r.volunteer_id, name: r.name, email: r.email, shifts: [] });
     // lead is for the email text only; it's not part of the summary, so a lead change alone doesn't trigger emails

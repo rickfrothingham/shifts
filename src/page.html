@@ -606,7 +606,7 @@ function renderWizard() {
         h('label', { class: 'f' }, 'Your name'), name,
         h('label', { class: 'f' }, 'Email'), email,
         h('label', { class: 'f' }, 'Phone (optional)'), phone,
-        h('p', { class: 'small muted' }, (PUB.email_enabled ? 'We’ll email your confirmation and, later, your schedule. ' : '') + 'Only organizers see your contact info. The public schedule shows your first name and last initial.'),
+        h('p', { class: 'small muted' }, (PUB.email_enabled ? 'We’ll email your confirmation and, later, your schedule. ' : '') + 'Only organizers see your email. If you’re a shift lead, your phone number is shared with the people on your shift. The public schedule shows your first name and last initial.'),
         err),
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: async (e) => {
         const msg = !W.name.trim() ? 'Please enter your name.'
