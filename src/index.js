@@ -454,21 +454,21 @@ function emailBody(c, { heading, paras = [], list = [], button, footer }) {
 <h1 style="font-size:20px;margin:0 0 12px">${esc(heading)}</h1>
 ${paras.map((p) => `<p style="margin:0 0 12px">${esc(p)}</p>`).join('')}
 ${list.length ? `<table role="presentation" style="border-collapse:collapse;width:100%;margin:4px 0 14px">${list.map((li) =>
-  `<tr><td style="padding:8px 0;border-top:1px solid #e7e4dd"><b>${esc(li.title)}</b>${li.sub ? `<br><span style="color:#6b7077;font-size:14px">${esc(li.sub)}</span>` : ''}${li.link ? `<br><a href="${esc(li.link.href)}" style="font-size:14px;color:#2b4c7e">${esc(li.link.text)}</a>` : ''}</td></tr>`).join('')}</table>` : ''}
+  `<tr><td style="padding:8px 0;border-top:1px solid #e7e4dd"><b>${esc(li.title)}</b>${li.sub ? `<br><span style="color:#6b7077;font-size:14px">${esc(li.sub)}</span>` : ''}${li.body ? `<div style="font-size:14px;margin:6px 0 2px">${esc(li.body)}</div>` : ''}${li.link ? `${li.body ? '' : '<br>'}<a href="${esc(li.link.href)}" style="font-size:14px;color:#2b4c7e">${esc(li.link.text)}</a>` : ''}</td></tr>`).join('')}</table>` : ''}
 ${button ? `<p style="margin:18px 0 6px"><a href="${esc(button.href)}" style="display:inline-block;background:#2b4c7e;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px">${esc(button.text)}</a></p>
 <p style="margin:0;font-size:13px;color:#6b7077">This button is your personal link. Don’t forward this email: anyone with the link can change your signup.</p>` : ''}
 </div>
 <p style="font-size:13px;color:#6b7077;margin:14px 4px">${esc(footer || 'You’re getting this because you signed up to help with shifts.')} ${esc(reply)}</p>
 </div></body></html>`;
   const text = [heading, '', ...paras.flatMap((p) => [p, '']),
-    ...list.flatMap((li) => [`- ${li.title}${li.sub ? ` (${li.sub})` : ''}`, ...(li.link ? [`  ${li.link.text}: ${li.link.href}`] : [])]),
+    ...list.flatMap((li) => [`- ${li.title}${li.sub ? ` (${li.sub})` : ''}`, ...(li.body ? [`  ${li.body}`] : []), ...(li.link ? [`  ${li.link.text}: ${li.link.href}`] : [])]),
     ...(list.length ? [''] : []),
     ...(button ? [`${button.text}: ${button.href}`, '(This is your personal link. Don’t forward it: anyone with it can change your signup.)', ''] : []),
     `${footer || 'You’re getting this because you signed up to help with shifts.'} ${reply}`].join('\n');
   return { html, text };
 }
 
-function gcalLink(c, s, roleName) {
+function gcalLink(c, s, roleName, details = '') {
   const f = (d, t) => d.replace(/-/g, '') + 'T' + t.replace(':', '') + '00';
   const endDate = s.end <= s.start ? addDay(s.date) : s.date;
   const u = new URL('https://calendar.google.com/calendar/render');
@@ -476,8 +476,15 @@ function gcalLink(c, s, roleName) {
   u.searchParams.set('text', `${c.env.SITE_TITLE || 'Shifts'}: ${s.label ? s.label + ' shift' : 'shift'}${roleName ? ` (${roleName})` : ''}`);
   u.searchParams.set('dates', `${f(s.date, s.start)}/${f(endDate, s.end)}`);
   u.searchParams.set('ctz', c.env.TIMEZONE || 'America/New_York');
-  u.searchParams.set('details', `${origin(c)}/`);
+  u.searchParams.set('details', `${details ? details + '\n\n' : ''}Schedule: ${origin(c)}/`);
   return u.toString();
+}
+// What each role means, shown in the "your shifts" email and its calendar links.
+function roleDuty(role, detail) {
+  if (role === 'lead') return 'You’re responsible for the success of the shift. Plan to show up early to open the space, manage the ticket list, coordinate with others on shift, and close the space at the end.';
+  if (role === 'full') return 'Plan to cover the full shift unless you hear otherwise. Arrive a few minutes early, and coordinate with your shift lead for any changes.';
+  if (role === 'partial') return `You responded: “${detail || 'part of the shift'}”. Reach out to your shift lead with any changes to that availability.`;
+  return 'You’re there to observe and learn, but aren’t responsible for anything. Check in with your shift lead for more details!';
 }
 const shiftLine = (s) => `${dayLabel(s.date)}, ${timeLabel(s.start)}–${timeLabel(s.end)}${s.label ? ' · ' + s.label : ''}`;
 const maxPhrase = (m) => (m === '3+' ? '3 or more shifts' : m === '1' ? 'up to 1 shift' : `up to ${m} shifts`);
@@ -902,9 +909,12 @@ async function notifyState(db, monthId) {
   ).bind(monthId).all()).results;
   const told = Object.fromEntries((await db.prepare('SELECT volunteer_id, summary FROM notified WHERE month_id = ?').bind(monthId).all()).results.map((r) => [r.volunteer_id, r.summary]));
   const people = {};
+  const leadOf = {};
+  for (const r of rows) if (r.role === 'lead' && !r.dropout_at) leadOf[r.shift_id] = publicName(r.name);
   for (const r of rows) {
     const p = (people[r.volunteer_id] ||= { volunteer_id: r.volunteer_id, name: r.name, email: r.email, shifts: [] });
-    p.shifts.push({ id: r.shift_id, date: r.date, start: r.start_time, end: r.end_time, label: r.label, role: r.role, detail: r.detail, dropped: !!r.dropout_at });
+    // lead is for the email text only; it's not part of the summary, so a lead change alone doesn't trigger emails
+    p.shifts.push({ id: r.shift_id, date: r.date, start: r.start_time, end: r.end_time, label: r.label, role: r.role, detail: r.detail, dropped: !!r.dropout_at, lead: r.role === 'lead' ? null : leadOf[r.shift_id] || null });
   }
   // People we told before who now have no shifts.
   const gone = Object.keys(told).map(Number).filter((id) => !people[id] && told[id] !== '');
@@ -932,8 +942,16 @@ async function notifyMonth(c, month) {
   const msgs = [];
   for (const p of withEmail) {
     const link = await newLink(c, p.volunteer_id);
-    const list = p.shifts.map((s) => ({ title: shiftLine(s), sub: ROLE_NAMES[s.role] + (s.detail ? `: ${s.detail}` : '') + (s.dropped ? ' · you told us you can’t make it' : ''),
-      link: s.dropped ? null : { text: 'Add to Google Calendar', href: gcalLink(c, s, ROLE_NAMES[s.role]) } }));
+    const list = p.shifts.map((s) => {
+      const duty = roleDuty(s.role, s.detail);
+      const leadLine = s.lead ? `Your shift lead: ${s.lead}` : '';
+      return {
+        title: shiftLine(s),
+        sub: ROLE_NAMES[s.role] + (s.dropped ? ' · you told us you can’t make it' : s.lead ? ` · Shift lead: ${s.lead}` : ''),
+        body: s.dropped ? '' : duty,
+        link: s.dropped ? null : { text: 'Add to Google Calendar', href: gcalLink(c, s, ROLE_NAMES[s.role], [`${ROLE_NAMES[s.role]}: ${duty}`, leadLine].filter(Boolean).join('\n')) },
+      };
+    });
     const n = p.shifts.length;
     const body = p.kind === 'removed'
       ? emailBody(c, { heading: `You’re no longer scheduled in ${ml}`, paras: [`Hi ${firstName(p.name)}, the ${ml} schedule changed and you’re not on any shifts now. Thanks for offering to help!`], button: { text: 'See the schedule', href: link } })

@@ -257,6 +257,13 @@ const ROLE = {
   partial: { icon: 'check', name: 'Partial shift', desc: 'There for part of it (say which part).' },
   shadow:  { icon: 'eye',   name: 'Shadowing',     desc: 'There to watch and learn. Not responsible for anything.' },
 };
+// Same wording as the "your shifts" email (server: roleDuty).
+function ROLE_DUTY(role, detail) {
+  if (role === 'lead') return 'You’re responsible for the success of the shift. Plan to show up early to open the space, manage the ticket list, coordinate with others on shift, and close the space at the end.';
+  if (role === 'full') return 'Plan to cover the full shift unless you hear otherwise. Arrive a few minutes early, and coordinate with your shift lead for any changes.';
+  if (role === 'partial') return `You responded: “${detail || 'part of the shift'}”. Reach out to your shift lead with any changes to that availability.`;
+  return 'You’re there to observe and learn, but aren’t responsible for anything. Check in with your shift lead for more details!';
+}
 const SVGNS = 'http://www.w3.org/2000/svg';
 function svg(tag, attrs, ...kids) { const el = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); el.append(...kids); return el; }
 function icon(kind) {
@@ -486,7 +493,8 @@ function addToCalendar(s) {
   g.searchParams.set('text', `${PUB.title}: ${s.label ? s.label + ' shift' : 'shift'}`);
   g.searchParams.set('dates', gcalDates(s));
   g.searchParams.set('ctz', 'America/New_York');
-  g.searchParams.set('details', (people ? people + '\n\n' : '') + location.origin + '/');
+  const duty = s.role ? `${ROLE[s.role].name}: ${ROLE_DUTY(s.role, s.detail)}\n\n` : '';
+  g.searchParams.set('details', duty + (people ? people + '\n\n' : '') + 'Schedule: ' + location.origin + '/');
   openSheet('Add to my calendar',
     h('p', { class: 'muted small' }, `${fmtDayLong(s.date)}, ${shiftTitle(s)}`),
     h('div', { style: 'display:grid;gap:8px' },
