@@ -10,14 +10,14 @@
     color-scheme: light dark;
     --bg: #f3f1ec; --panel: #e9e6df; --card: #fff; --ink: #1e2328; --muted: #6b7077;
     --line: #dedad2; --brand: #2b4c7e; --brand-ink: #fff; --warn: #b5442b; --soon: #a86b00; --ok: #2f7d4f;
-    --lead: #6a4fc2; --full: #2f7d4f; --partial: #a86b00; --shadow: #2b6cb0;
-    --lead-bg: #ece7fb; --full-bg: #e3f2e8; --partial-bg: #f7ecd6; --shadow-bg: #e2ecf7;
+    --lead: #2b6cb0; --full: #2f7d4f; --partial: #a86b00; --shadow: #6a4fc2;
+    --lead-bg: #e2ecf7; --full-bg: #e3f2e8; --partial-bg: #f7ecd6; --shadow-bg: #ece7fb;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #121417; --panel: #1b1e22; --card: #252a30; --ink: #eceef0; --muted: #9aa0a7;
       --line: #353a41; --brand: #6f9ad6; --brand-ink: #0e1420; --warn: #ef8a71; --soon: #e0b050; --ok: #6cc28f;
-      --lead: #b4a2f0; --full: #6cc28f; --partial: #e0b050; --shadow: #7fb0e8;
-      --lead-bg: #2e2747; --full-bg: #1f3a2a; --partial-bg: #3d3220; --shadow-bg: #1f3048; }
+      --lead: #7fb0e8; --full: #6cc28f; --partial: #e0b050; --shadow: #b4a2f0;
+      --lead-bg: #1f3048; --full-bg: #1f3a2a; --partial-bg: #3d3220; --shadow-bg: #2e2747; }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--ink);
@@ -61,7 +61,8 @@
   .empty { color: var(--muted); text-align: center; padding: 30px 10px; }
 
   /* role badges */
-  .badge { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font-size: 12px; font-weight: 700; flex: none; }
+  .badge { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; flex: none; }
+  .badge svg { width: 68%; height: 68%; display: block; }
   .badge.lead { background: var(--lead); color: var(--card); }
   .badge.full { background: var(--full); color: var(--card); }
   .badge.partial { background: var(--partial); color: var(--card); }
@@ -126,9 +127,12 @@
   .pday.has { background: var(--panel); color: var(--ink); font-weight: 700; border: 2px solid transparent; }
   .pday.sel { border-color: var(--brand); }
   .pday .dots { display: flex; gap: 2px; height: 8px; margin-top: 2px; }
-  .pday .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
-  .pday .dots i.lead { background: var(--lead); } .pday .dots i.full { background: var(--full); }
-  .pday .dots i.partial { background: var(--partial); } .pday .dots i.shadow { background: var(--shadow); }
+  .pday .dots i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--muted); }
+  .pday .dots i.cant { background: var(--muted); }
+  .pday .dots i.lead { background: var(--lead); border-color: var(--lead); } .pday .dots i.full { background: var(--full); border-color: var(--full); }
+  .pday .dots i.partial { background: var(--partial); border-color: var(--partial); } .pday .dots i.shadow { background: var(--shadow); border-color: var(--shadow); }
+  .remaining { font-size: 14px; margin-top: 12px; font-weight: 600; color: var(--soon); }
+  .remaining.done { color: var(--ok); }
   .dayshifts { margin-top: 14px; }
   .pshift { border: 1.5px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 10px; }
   .pshift-head { font-weight: 650; margin-bottom: 8px; }
@@ -180,8 +184,13 @@
   .switch input { width: auto; }
   .cand { display: flex; align-items: center; gap: 8px; padding: 7px 4px; border-radius: 10px; width: 100%; text-align: left; }
   .cand:hover { background: var(--bg); }
-  .cand .tick { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--line); flex: none; display: grid; place-items: center; font-size: 14px; color: transparent; }
+  .cand .tick { width: 24px; height: 24px; border-radius: 6px; border: 2px solid var(--line); flex: none; display: grid; place-items: center; font-size: 14px; color: transparent; }
   .cand.on .tick { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+  .opts { display: flex; gap: 4px; flex: none; }
+  .opt { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1.5px solid var(--line); border-radius: 8px; font-size: 12px; font-weight: 600; background: var(--bg); }
+  .opt .badge { width: 16px; height: 16px; border-radius: 4px; }
+  .opt.on.lead { background: var(--lead-bg); border-color: var(--lead); }
+  .opt.on.full { background: var(--full-bg); border-color: var(--full); }
   .cand .nm { flex: 1; min-width: 0; }
   .cand .nm small { display: block; color: var(--muted); font-size: 12px; }
   .cand .cnt { font-size: 12px; color: var(--muted); white-space: nowrap; }
@@ -189,6 +198,7 @@
   .cand.over .cnt { color: var(--soon); font-weight: 700; }
   .cand.dropped .nm { text-decoration: line-through; }
   .dropnote { background: var(--panel); border-left: 3px solid var(--warn); border-radius: 8px; padding: 8px; font-size: 13px; margin: 2px 0 6px 30px; }
+  div.cand { cursor: default; }
   .cardlist { margin-top: 8px; }
   table.people { width: 100%; border-collapse: collapse; font-size: 14px; }
   table.people th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px; border-bottom: 1px solid var(--line); }
@@ -241,12 +251,23 @@ const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k
 
 const ROLES = ['lead', 'full', 'partial', 'shadow'];
 const ROLE = {
-  lead:    { letter: 'L', name: 'Shift Lead',    desc: 'Responsible for setting up and shutting down.' },
-  full:    { letter: 'F', name: 'Full shift',    desc: 'There for the whole shift.' },
-  partial: { letter: 'P', name: 'Partial shift', desc: 'There for part of it (say which part).' },
-  shadow:  { letter: 'S', name: 'Shadowing',     desc: 'There to watch and learn. Not responsible for anything.' },
+  lead:    { icon: 'star',  name: 'Shift Lead',    desc: 'Responsible for setting up and shutting down.' },
+  full:    { icon: 'check', name: 'Full shift',    desc: 'There for the whole shift.' },
+  partial: { icon: 'check', name: 'Partial shift', desc: 'There for part of it (say which part).' },
+  shadow:  { icon: 'eye',   name: 'Shadowing',     desc: 'There to watch and learn. Not responsible for anything.' },
 };
-const badge = (role) => h('span', { class: 'badge ' + role, title: ROLE[role].name, 'aria-label': ROLE[role].name }, ROLE[role].letter);
+const SVGNS = 'http://www.w3.org/2000/svg';
+function svg(tag, attrs, ...kids) { const el = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); el.append(...kids); return el; }
+function icon(kind) {
+  if (kind === 'star') return svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+    svg('path', { d: 'M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z', fill: 'currentColor' }));
+  if (kind === 'check') return svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+    svg('path', { d: 'M4.5 12.5l5 5L19.5 7', fill: 'none', stroke: 'currentColor', 'stroke-width': '3.2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+  return svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+    svg('path', { d: 'M1.5 12S5.5 4.8 12 4.8 22.5 12 22.5 12 18.5 19.2 12 19.2 1.5 12 1.5 12z', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.2', 'stroke-linejoin': 'round' }),
+    svg('circle', { cx: '12', cy: '12', r: '3.4', fill: 'currentColor' }));
+}
+const badge = (role) => h('span', { class: 'badge ' + role, title: ROLE[role].name, role: 'img', 'aria-label': ROLE[role].name }, icon(ROLE[role].icon));
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function dateObj(ymd) { const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d); }
@@ -269,7 +290,8 @@ function toast(msg) {
 
 // ---------- who is this phone? (personal token) ----------
 const TOKEN_KEY = 'shifts_me';
-function storedToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; } }
+function cookieToken() { const m = document.cookie.match(/(?:^|; )shifts_me=([A-Za-z0-9_-]{20,100})/); return m ? m[1] : ''; }
+function storedToken() { let t = ''; try { t = localStorage.getItem(TOKEN_KEY) || ''; } catch {} return t || cookieToken(); }
 function saveToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch {} }
 // A personal edit link looks like  https://…/#me=<token>. The part after # never reaches the server logs.
 (function takeTokenFromLink() {
@@ -427,12 +449,14 @@ function renderSignupCard(m) {
   return h('div', { class: 'panel cta' },
     h('h2', {}, mine ? `You’re signed up for ${monthShort(m.ym)}` : `${m.label} signups are open`),
     h('div', { class: 'muted small' },
-      mine ? `You marked ${count} shift${count === 1 ? '' : 's'} you could do and said you'd like ${mine.max_shifts === '3+' ? '3 or more' : mine.max_shifts}. You can change this until signups close.`
+      mine ? `You marked availability for ${count} shift${count === 1 ? '' : 's'}, and interest in staffing ${maxPhrase(mine.max_shifts)} total. You can change this until signups close.`
            : `Tell us which of the ${m.shifts.length} possible shifts you could help with. It takes about 2 minutes.`),
     m.deadline ? h('div', { class: 'small', style: 'margin-top:6px;font-weight:600' }, `Sign up by ${fmtDayLong(m.deadline)}`) : null,
     h('div', { class: 'row', style: 'margin-top:12px' },
       h('button', { class: 'btn primary', onclick: () => startSignup(m) }, mine ? 'Change my answers' : 'Sign up')));
 }
+
+function maxPhrase(m) { return m === '3+' ? '3 or more shifts' : m === '1' ? 'up to 1 shift' : `up to ${m} shifts`; }
 
 // ---------- add to calendar / subscribe ----------
 function gcalDates(s) {
@@ -487,7 +511,7 @@ function forgetMe() {
     h('p', {}, `This device will forget ${PUB.me.name}. Their signups stay as they are.`),
     h('p', { class: 'small muted' }, 'If this is you, you can get back in later with your personal link.'),
     h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Cancel'),
-      h('button', { class: 'btn primary', onclick: () => { saveToken(''); closeSheet(); loadPublic(); } }, 'Forget me on this device')));
+      h('button', { class: 'btn primary', onclick: async () => { try { await api('POST', '/api/me/forget', {}); } catch {} saveToken(''); closeSheet(); loadPublic(); } }, 'Forget me on this device')));
 }
 function dropout(s, undo) {
   if (undo) {
@@ -519,6 +543,9 @@ function startSignup(m) {
     step: mine ? 2 : 1,
     name: me ? me.name : '', phone: me ? me.phone : '', email: me ? me.email : '',
     picks: Object.fromEntries((mine ? mine.availability : []).map((a) => [a.shift_id, { role: a.role, detail: a.detail }])),
+    // Shifts answered "Can't make it". Everyone must answer every shift before going on.
+    // When editing, shifts they didn't pick last time count as already answered "can't".
+    cant: new Set(mine ? m.shifts.filter((s) => !mine.availability.some((a) => a.shift_id === s.id)).map((s) => s.id) : []),
     max: mine ? mine.max_shifts : '',
     note: mine ? mine.note : '',
     editing: !!mine,
@@ -565,17 +592,20 @@ function renderWizard() {
   }
 
   if (W.step === 2) {
-    wizardFrame(`${W.month.label} signup`, 2, renderPicker(err), h('div', { class: 'actions' },
-      W.editing ? null : back(1),
-      next('Next', () => {
+    const unanswered = W.month.shifts.filter((s) => !W.picks[s.id] && !W.cant.has(s.id)).length;
+    const nextBtn = next('Next', () => {
         const ids = Object.keys(W.picks);
+        const todo = W.month.shifts.filter((s) => !W.picks[s.id] && !W.cant.has(s.id));
+        if (todo.length) { W.day = todo[0].date; renderWizard(); return 'Please answer every shift (pick a role or “Can’t make it”).'; }
         if (!ids.length && !W.editing) return 'Pick at least one shift you could help with.';
         for (const id of ids) if (W.picks[id].role === 'partial' && !W.picks[id].detail.trim()) {
           const s = W.month.shifts.find((x) => x.id == id); W.day = s.date; renderWizard();
           return 'For partial shifts, please say which part you can do.';
         }
         return '';
-      })));
+      });
+    nextBtn.disabled = unanswered > 0;
+    wizardFrame(`${W.month.label} signup`, 2, renderPicker(err), h('div', { class: 'actions' }, W.editing ? null : back(1), nextBtn));
     return;
   }
 
@@ -589,7 +619,9 @@ function renderWizard() {
         h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 3 of 4'),
         h('h2', { style: 'font-size:19px;margin:8px 0 0' }, `How many shifts would you like in ${monthShort(W.month.ym)}?`),
         choice,
-        h('div', { class: 'reassure' }, `You marked ${n} shift${n === 1 ? '' : 's'} you `, h('i', {}, 'could'), ' do. That’s not a promise to do all of them. Organizers will only put you on about as many as you choose here.'),
+        h('div', { class: 'reassure' }, W.max
+          ? `You marked availability for ${n} shift${n === 1 ? '' : 's'}, and interest in staffing ${maxPhrase(W.max)} total.`
+          : `You marked availability for ${n} shift${n === 1 ? '' : 's'}. Pick how many you’d like to staff.`),
         h('label', { class: 'f' }, 'Note for organizers'), note, err),
       h('div', { class: 'actions' }, back(2), next('Next', () => (W.max ? '' : 'Please choose how many.'))));
     return;
@@ -609,7 +641,7 @@ function renderWizard() {
           ? [h('h3', {}, `Shifts you could do (${picks.length})`),
              h('div', { class: 'picklist' }, picks.map((s) => h('div', { class: 'person' }, badge(W.picks[s.id].role),
                h('span', {}, `${fmtDay(s.date)}, ${shiftTitle(s)}`), W.picks[s.id].detail ? h('span', { class: 'detail' }, W.picks[s.id].detail) : null))),
-             h('p', { class: 'small' }, `You’d like ${W.max === '3+' ? '3 or more shifts' : W.max === '1' ? '1 shift' : '2 shifts'}.`),
+             h('p', { class: 'small' }, `You’d like ${W.max === '3+' ? '3 or more shifts' : W.max === '1' ? '1 shift' : '2 or fewer shifts'}.`),
              W.note.trim() ? h('p', { class: 'small muted' }, `Note: ${W.note}`) : null]
           : h('p', {}, 'You haven’t picked any shifts, so this will take you off the list for this month.'),
         ts, err),
@@ -650,7 +682,7 @@ function renderPicker(err) {
     const ss = byDate[ymd];
     if (!ss) { cells.push(h('div', { class: 'pday' }, dd)); continue; }
     cells.push(h('button', { class: 'pday has' + (W.day === ymd ? ' sel' : ''), 'aria-label': fmtDayLong(ymd), onclick: () => { W.day = ymd; renderWizard(); } },
-      dd, h('span', { class: 'dots' }, ss.map((s) => h('i', { class: W.picks[s.id] ? W.picks[s.id].role : '' })))));
+      dd, h('span', { class: 'dots' }, ss.map((s) => h('i', { class: W.picks[s.id] ? W.picks[s.id].role : W.cant.has(s.id) ? 'cant' : '' })))));
   }
 
   const idx = dates.indexOf(W.day);
@@ -661,7 +693,8 @@ function renderPicker(err) {
           oninput: (e) => { pick.detail = e.target.value; } })
       : null;
     const setRole = (role) => {
-      if (role) W.picks[s.id] = { role, detail: W.picks[s.id] ? W.picks[s.id].detail : '' }; else delete W.picks[s.id];
+      if (role) { W.picks[s.id] = { role, detail: W.picks[s.id] ? W.picks[s.id].detail : '' }; W.cant.delete(s.id); }
+      else { delete W.picks[s.id]; W.cant.add(s.id); }
       renderWizard();
       if (role === 'partial') setTimeout(() => { const i = document.querySelector('.pshift.cur input'); if (i) i.focus(); }, 30);
     };
@@ -669,13 +702,15 @@ function renderPicker(err) {
       h('div', { class: 'pshift-head' }, shiftTitle(s)),
       h('div', { class: 'roles' },
         ROLES.map((r) => h('button', { class: `rolebtn ${r}` + (pick && pick.role === r ? ' on' : ''), onclick: () => setRole(r) }, badge(r), ROLE[r].name)),
-        h('button', { class: 'rolebtn none' + (!pick ? ' on' : ''), onclick: () => setRole(null) }, 'Can’t make it')),
+        h('button', { class: 'rolebtn none' + (W.cant.has(s.id) ? ' on' : ''), onclick: () => setRole(null) }, 'Can’t make it')),
       detail);
   });
 
+  const total = m.shifts.length;
+  const answered = m.shifts.filter((s) => W.picks[s.id] || W.cant.has(s.id)).length;
   const n = Object.keys(W.picks).length;
   return h('div', {},
-    h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 2 of 4: tap each highlighted day and pick how you could help'),
+    h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 2 of 4: tap each highlighted day and answer every shift: pick how you could help, or “Can’t make it”'),
     h('details', { class: 'small' }, h('summary', {}, 'What do the roles mean?'),
       h('div', { class: 'legend', style: 'margin:6px 0 4px' }, ROLES.map((r) => h('div', {}, badge(r), h('span', {}, h('b', {}, ROLE[r].name), ROLE[r].desc))))),
     h('div', { class: 'picker' }, cells),
@@ -683,7 +718,9 @@ function renderPicker(err) {
       h('div', { class: 'row' }, h('b', {}, W.day ? fmtDayLong(W.day) : ''), h('span', { class: 'spacer' }),
         idx < dates.length - 1 ? h('button', { class: 'btn link small', onclick: () => { W.day = dates[idx + 1]; renderWizard(); } }, 'Next day →') : null),
       dayShifts),
-    h('p', { class: 'small muted', style: 'margin-top:12px' }, n ? `${n} shift${n === 1 ? '' : 's'} picked so far.` : 'No shifts picked yet. Days you skip count as “can’t make it”.'),
+    answered < total
+      ? h('div', { class: 'remaining' }, `${answered} of ${total} shifts answered. Answer all of them to continue.`)
+      : h('div', { class: 'remaining done' }, `All ${total} shifts answered. You can help with ${n}.`),
     err);
 }
 
@@ -848,7 +885,7 @@ function stageActions(d) {
   } else if (m.status === 'scheduling') {
     const noLead = running.filter((s) => !d.assignments.some((a) => a.shift_id === s.id && a.role === 'lead' && !a.dropped));
     put(bar,
-      h('span', { class: 'small muted' }, 'Tick people on each card. Untick “Running” on days you won’t do. Nothing is public until you publish.'),
+      h('span', { class: 'small muted' }, 'Tick people on each card (one Lead per shift). Untick “Running” on days you won’t do. Nothing is public until you publish.'),
       h('div', { class: 'row', style: 'width:100%' }, h('span', { class: 'spacer' }),
         h('button', { class: 'btn link small', onclick: () => setStatus('open') }, '← Reopen signups'),
         h('button', { class: 'btn primary', disabled: !running.length, onclick: () => confirmSheet('Publish the schedule?',
@@ -984,20 +1021,22 @@ function cardsView(d) {
     const assigned = d.assignments.filter((a) => a.shift_id === s.id);
     // Everyone relevant to this shift: marked it, or assigned to it.
     const rows = new Map();
-    for (const a of avail) rows.set(a.volunteer_id, { vid: a.volunteer_id, role: a.role, detail: a.detail, asg: null });
+    // offered = what they signed up as (sort key, so rows don't jump when toggled); asg = their assignment, if any
+    for (const a of avail) rows.set(a.volunteer_id, { vid: a.volunteer_id, offered: a.role, detail: a.detail, asg: null });
     for (const a of assigned) {
-      const r = rows.get(a.volunteer_id) || { vid: a.volunteer_id, role: a.role, detail: a.detail, extra: true };
-      r.asg = a; r.role = a.role; if (a.detail) r.detail = a.detail;
+      const r = rows.get(a.volunteer_id) || { vid: a.volunteer_id, offered: a.role, detail: a.detail, extra: true };
+      r.asg = a; if (a.detail) r.detail = a.detail;
       rows.set(a.volunteer_id, r);
     }
-    const list = [...rows.values()].sort((x, y) => ROLES.indexOf(x.role) - ROLES.indexOf(y.role) || (people[x.vid]?.name || '').localeCompare(people[y.vid]?.name || ''));
+    const list = [...rows.values()].sort((x, y) => ROLES.indexOf(x.offered) - ROLES.indexOf(y.offered) || (people[x.vid]?.name || '').localeCompare(people[y.vid]?.name || ''));
+    const lead = assigned.find((a) => a.role === 'lead' && !a.dropped);
 
     const runToggle = h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: s.running, onchange: async (e) => {
       try { await api('PATCH', `/api/admin/shifts/${s.id}`, { running: e.target.checked }); loadAdmin(); } catch (x) { toast(x.message); }
     } }), 'Running');
 
     const body = s.running ? h('div', { class: 'cardlist' },
-      list.length ? list.map((r) => candRow(d, s, r, people[r.vid], counts[r.vid] || 0, availCount[r.vid] || 0)) : h('div', { class: 'small muted', style: 'padding:6px 4px' }, 'No one has marked this shift.'),
+      list.length ? list.map((r) => candRow(d, s, r, people[r.vid], counts[r.vid] || 0, lead)) : h('div', { class: 'small muted', style: 'padding:6px 4px' }, 'No one has marked this shift.'),
       h('button', { class: 'btn link small', onclick: () => addPersonSheet(d, s) }, '+ Add someone')) : h('div', { class: 'small muted', style: 'padding-top:6px' }, `Not running. ${avail.length} ${avail.length === 1 ? 'person' : 'people'} had marked it.`);
 
     return h('div', { class: `scard ${s.running ? 'cov-' + cov.cls : 'off'}` },
@@ -1009,7 +1048,7 @@ function cardsView(d) {
   }));
 }
 
-function candRow(d, s, r, p, count, availN) {
+function candRow(d, s, r, p, count, lead) {
   if (!p) return null;
   const on = !!r.asg;
   const max = p.max;
@@ -1017,24 +1056,39 @@ function candRow(d, s, r, p, count, availN) {
   const over = max !== null && count > max;
   const dropped = r.asg && r.asg.dropped;
   const cnt = p.max_shifts ? `${count} of ${p.max_shifts}` : (count ? `${count} assigned` : 'added by hand');
-  const toggle = async () => {
-    try {
-      if (on) await api('DELETE', `/api/admin/assignments/${r.asg.id}`);
-      else await api('POST', `/api/admin/shifts/${s.id}/assign`, { volunteer_id: r.vid, role: r.role, detail: r.detail });
-      loadAdmin();
-    } catch (e) { toast(e.message); }
-  };
-  const row = h('button', { class: 'cand' + (on ? ' on' : '') + (maxed ? ' maxed' : '') + (over ? ' over' : '') + (dropped ? ' dropped' : ''), onclick: toggle,
-      title: maxed && !on ? `${p.name} already has ${count} (wants ${p.max_shifts})` : '' },
-    h('span', { class: 'tick' }, '✓'), badge(r.role),
-    h('span', { class: 'nm' }, p.name, r.detail ? h('small', {}, r.detail) : null),
-    h('span', { class: 'cnt' }, cnt));
+  const shownRole = on ? r.asg.role : r.offered;
+  const run = async (fn) => { try { await fn(); loadAdmin(); } catch (e) { toast(e.message); } };
+  const assignAs = (role) => run(async () => {
+    if (!on) await api('POST', `/api/admin/shifts/${s.id}/assign`, { volunteer_id: r.vid, role, detail: r.detail });
+    else if (r.asg.role === role) await api('DELETE', `/api/admin/assignments/${r.asg.id}`);
+    else await api('PATCH', `/api/admin/assignments/${r.asg.id}`, { role });
+  });
+  const unassign = () => run(() => api('DELETE', `/api/admin/assignments/${r.asg.id}`));
+  const cls = 'cand' + (on ? ' on' : '') + (maxed ? ' maxed' : '') + (over ? ' over' : '') + (dropped ? ' dropped' : '');
+  const title = maxed && !on ? `${p.name} already has ${count} (wants ${p.max_shifts})` : '';
+  const nameCell = h('span', { class: 'nm' }, p.name,
+    r.detail ? h('small', {}, r.detail) : (r.offered === 'lead' && on && r.asg.role !== 'lead' ? h('small', {}, 'offered to lead') : null));
+
+  let row;
+  if (r.offered === 'lead') {
+    // Offered to lead: assign as Lead (one per shift) or as Full shift.
+    const leadIsOther = lead && (!on || lead.id !== r.asg.id);
+    row = h('div', { class: cls, title },
+      badge(shownRole), nameCell, h('span', { class: 'cnt' }, cnt),
+      h('span', { class: 'opts' },
+        h('button', { class: 'opt lead' + (on && r.asg.role === 'lead' ? ' on' : ''), disabled: !!leadIsOther && !(on && r.asg.role === 'lead'),
+          title: leadIsOther ? `${people[lead.volunteer_id]?.name || 'Someone'} is already the lead` : 'Assign as Shift Lead', onclick: () => assignAs('lead') }, badge('lead'), 'Lead'),
+        h('button', { class: 'opt full' + (on && r.asg.role === 'full' ? ' on' : ''), title: 'Assign as Full shift', onclick: () => assignAs('full') }, badge('full'), 'Full')));
+  } else {
+    row = h('button', { class: cls, title, onclick: () => (on ? unassign() : assignAs(r.offered)) },
+      badge(shownRole), nameCell, h('span', { class: 'cnt' }, cnt), h('span', { class: 'tick' }, '✓'));
+  }
   if (!dropped) return row;
   return h('div', {}, row, h('div', { class: 'dropnote' },
     h('b', {}, 'Can’t make it anymore'), r.asg.dropout_note ? `: “${r.asg.dropout_note}”` : '',
     h('div', { class: 'row', style: 'margin-top:4px' },
-      h('button', { class: 'btn small', onclick: toggle }, 'Take off shift'),
-      h('button', { class: 'btn small', onclick: async () => { try { await api('PATCH', `/api/admin/assignments/${r.asg.id}`, { keep: true }); loadAdmin(); } catch (e) { toast(e.message); } } }, 'Keep on'))));
+      h('button', { class: 'btn small', onclick: unassign }, 'Take off shift'),
+      h('button', { class: 'btn small', onclick: () => run(() => api('PATCH', `/api/admin/assignments/${r.asg.id}`, { keep: true })) }, 'Keep on'))));
 }
 
 async function addPersonSheet(d, s) {

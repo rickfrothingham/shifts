@@ -334,8 +334,20 @@ async function publishedSchedule(db, fromYm, { pastMonths = false } = {}) {
   }));
 }
 
+// The volunteer's token arrives in the x-me header (from the page's local storage) or in
+// the shifts_me cookie. The cookie is set by the server, so Safari doesn't wipe it after
+// 7 days the way it can wipe local storage; whichever survives identifies them.
+const ME_COOKIE = 'shifts_me';
+function meToken(c) { return c.req.header('x-me') || getCookie(c, ME_COOKIE) || ''; }
+function setMeCookie(c, token) {
+  setCookie(c, ME_COOKIE, token, {
+    httpOnly: false, // the page reads it to show the personal link
+    sameSite: 'Lax', path: '/', maxAge: 400 * 86400, // 400 days is the most browsers allow; renewed on each visit
+    secure: new URL(c.req.url).protocol === 'https:',
+  });
+}
 async function volunteerFromToken(c) {
-  const token = c.req.header('x-me');
+  const token = meToken(c);
   if (!token || token.length < 20 || token.length > 100) return null;
   return c.env.DB.prepare('SELECT * FROM volunteers WHERE token_hash = ? AND deleted_at IS NULL').bind(await sha256(token)).first();
 }
@@ -364,6 +376,7 @@ app.get('/api/public', async (c) => {
   let me = null;
   const v = await volunteerFromToken(c);
   if (v) {
+    setMeCookie(c, meToken(c)); // renew
     const responses = (await db.prepare(
       `SELECT r.id, r.month_id, r.max_shifts, r.note FROM responses r WHERE r.volunteer_id = ? AND r.deleted_at IS NULL`
     ).bind(v.id).all()).results;
@@ -462,6 +475,7 @@ app.post('/api/signup', async (c) => {
   let newToken = null;
   if (!v) {
     newToken = randomToken();
+    setMeCookie(c, newToken);
     const r = await db.prepare('INSERT INTO volunteers (name, phone, email, token_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING *')
       .bind(name, phone, email, await sha256(newToken), t, t).first();
     v = r;
@@ -492,6 +506,12 @@ app.post('/api/signup', async (c) => {
     await db.batch(stmts);
   }
   return c.json({ ok: true, token: newToken });
+});
+
+// "Not you?" on a shared device.
+app.post('/api/me/forget', (c) => {
+  deleteCookie(c, ME_COOKIE, { path: '/' });
+  return c.json({ ok: true });
 });
 
 // "Can't make it anymore" on an assigned, upcoming shift.
@@ -820,11 +840,21 @@ app.post('/api/admin/shifts/:id/assign', async (c) => {
   if (!ROLES.includes(b.role)) return bad(c, 'Pick a role.');
   const already = await db.prepare('SELECT id FROM assignments WHERE shift_id = ? AND volunteer_id = ? AND removed_at IS NULL').bind(s.id, v.id).first();
   if (already) return c.json({ id: already.id });
+  if (b.role === 'lead') { const o = await otherLead(db, s.id); if (o) return leadTaken(c, o); }
   const r = await db.prepare('INSERT INTO assignments (shift_id, volunteer_id, role, detail, assigned_by, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id')
     .bind(s.id, v.id, b.role, b.role === 'partial' ? str(b.detail, 120) : '', c.get('admin'), now()).first();
   await logStmt(db, s.month_id, c.get('admin'), `Put ${v.name} on ${shiftName(s)} as ${ROLE_NAMES[b.role]}`).run();
   return c.json({ id: r.id });
 });
+
+// Only one Shift Lead per shift (not counting someone who said they can't make it).
+async function otherLead(db, shiftId, exceptAssignmentId) {
+  return db.prepare(
+    `SELECT v.name FROM assignments a JOIN volunteers v ON v.id = a.volunteer_id
+     WHERE a.shift_id = ? AND a.role = 'lead' AND a.removed_at IS NULL AND a.dropout_at IS NULL AND a.id != ?`
+  ).bind(shiftId, exceptAssignmentId || 0).first();
+}
+const leadTaken = (c, who) => bad(c, `This shift already has a lead (${who.name}). Change them to Full shift or take them off first.`, 409);
 
 async function getAssignment(db, id) {
   return db.prepare(
@@ -842,10 +872,12 @@ app.patch('/api/admin/assignments/:id', async (c) => {
   const stmts = [];
   if (b.role !== undefined) {
     if (!ROLES.includes(b.role)) return bad(c, 'Pick a role.');
+    if (b.role === 'lead' && !a.dropout_at) { const o = await otherLead(db, a.shift_id, a.id); if (o) return leadTaken(c, o); }
     stmts.push(db.prepare('UPDATE assignments SET role = ?, detail = ? WHERE id = ?').bind(b.role, b.role === 'partial' ? str(b.detail ?? a.detail, 120) : '', a.id));
     stmts.push(logStmt(db, a.month_id, c.get('admin'), `${a.name} on ${dayLabel(a.date)} ${timeLabel(a.start_time)}: now ${ROLE_NAMES[b.role]}`));
   }
   if (b.keep === true && a.dropout_at) {
+    if ((b.role || a.role) === 'lead') { const o = await otherLead(db, a.shift_id, a.id); if (o) return leadTaken(c, o); }
     stmts.push(db.prepare("UPDATE assignments SET dropout_at = NULL, dropout_note = '' WHERE id = ?").bind(a.id));
     stmts.push(logStmt(db, a.month_id, c.get('admin'), `Kept ${a.name} on ${dayLabel(a.date)} ${timeLabel(a.start_time)} (cleared “can’t make it”)`));
   }
