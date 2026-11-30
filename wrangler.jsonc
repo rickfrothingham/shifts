@@ -24,6 +24,8 @@
     "TIMEZONE": "America/New_York",
     // Shown at the top of the page and in calendar events.
     "SITE_TITLE": "Future Hooman Open Hours and Shifts",
+    // Start of calendar event titles, e.g. "FuHoo Open Hours: Full shift".
+    "CALENDAR_TITLE": "FuHoo Open Hours",
     // Cloudflare Turnstile (spam protection on the signup form). Leave empty to turn it off.
     // The matching secret key goes in the TURNSTILE_SECRET secret.
     "TURNSTILE_SITE_KEY": "",

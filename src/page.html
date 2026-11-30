@@ -538,7 +538,7 @@ function addToCalendar(s) {
   const people = (s.people || []).map((p) => `${ROLE[p.role].name}: ${p.name}${p.detail ? ' (' + p.detail + ')' : ''}`).join('\n');
   const g = new URL('https://calendar.google.com/calendar/render');
   g.searchParams.set('action', 'TEMPLATE');
-  g.searchParams.set('text', `${PUB.title}: ${s.label ? s.label + ' shift' : 'shift'}`);
+  g.searchParams.set('text', `${PUB.calendar_title}${s.role ? ': ' + ROLE[s.role].name : ''}`);
   g.searchParams.set('dates', gcalDates(s));
   g.searchParams.set('ctz', 'America/New_York');
   const duty = s.role ? `${ROLE[s.role].name}: ${ROLE_DUTY(s.role, s.detail)}\n\n` : '';

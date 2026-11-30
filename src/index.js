@@ -551,12 +551,14 @@ ${button ? `<p style="margin:18px 0 6px"><a href="${esc(button.href)}" style="di
   return { html, text };
 }
 
+// Calendar event titles: short, e.g. "FuHoo Open Hours: Full shift" (CALENDAR_TITLE var).
+const calTitle = (env, roleName) => `${env.CALENDAR_TITLE || env.SITE_TITLE || 'Shifts'}${roleName ? `: ${roleName}` : ''}`;
 function gcalLink(c, s, roleName, details = '') {
   const f = (d, t) => d.replace(/-/g, '') + 'T' + t.replace(':', '') + '00';
   const endDate = s.end <= s.start ? addDay(s.date) : s.date;
   const u = new URL('https://calendar.google.com/calendar/render');
   u.searchParams.set('action', 'TEMPLATE');
-  u.searchParams.set('text', `${c.env.SITE_TITLE || 'Shifts'}: ${s.label ? s.label + ' shift' : 'shift'}${roleName ? ` (${roleName})` : ''}`);
+  u.searchParams.set('text', calTitle(c.env, roleName));
   u.searchParams.set('dates', `${f(s.date, s.start)}/${f(endDate, s.end)}`);
   u.searchParams.set('ctz', c.env.TIMEZONE || 'America/New_York');
   u.searchParams.set('details', `${details ? details + '\n\n' : ''}Schedule: ${origin(c)}/`);
@@ -628,6 +630,7 @@ app.get('/api/public', async (c) => {
     today, title: c.env.SITE_TITLE || 'Shifts', published, signups, me,
     turnstile_site_key: c.env.TURNSTILE_SITE_KEY || '',
     email_enabled: emailOn(c.env),
+    calendar_title: c.env.CALENDAR_TITLE || c.env.SITE_TITLE || 'Shifts',
   });
 });
 
@@ -855,12 +858,12 @@ function icsFold(line) {
   out.push(line);
   return out.join('\r\n');
 }
-function shiftEvent(s, host, title) {
+function shiftEvent(s, host, title, calName) {
   const dt = (d, t) => d.replace(/-/g, '') + 'T' + t.replace(':', '') + '00';
   const endDate = s.end <= s.start ? addDay(s.date) : s.date; // overnight shift
   const lines = (s.people || []).map((p) => `${ROLE_NAMES[p.role]}: ${p.name}${p.detail ? ` (${p.detail})` : ''}`);
   const lead = (s.people || []).filter((p) => p.role === 'lead').map((p) => p.name);
-  const summary = `${s.label ? s.label + ' shift' : 'Shift'}${lead.length ? ' · Lead: ' + lead.join(', ') : ''}`;
+  const summary = `${calName}${lead.length ? ' · Lead: ' + lead.join(', ') : ''}`;
   return [
     'BEGIN:VEVENT',
     `UID:shift-${s.id}@${host}`,
@@ -897,7 +900,7 @@ app.get('/calendar.ics', async (c) => {
   const host = new URL(c.req.url).host;
   const months = await publishedSchedule(c.env.DB, '', { pastMonths: true });
   const title = c.env.SITE_TITLE || 'Shifts';
-  return icsResponse(c, months.flatMap((m) => m.shifts.map((s) => shiftEvent(s, host, title))));
+  return icsResponse(c, months.flatMap((m) => m.shifts.map((s) => shiftEvent(s, host, title, calTitle(c.env)))));
 });
 
 // One shift, for "Add to my calendar".
@@ -908,7 +911,7 @@ app.get('/shift/:file{[0-9]+\\.ics}', async (c) => {
   const months = await publishedSchedule(c.env.DB, '', { pastMonths: true });
   const s = months.flatMap((m) => m.shifts).find((x) => x.id === id);
   if (!s) return c.text('Not found', 404);
-  return icsResponse(c, [shiftEvent(s, host, c.env.SITE_TITLE || 'Shifts')], `shift-${s.date}.ics`);
+  return icsResponse(c, [shiftEvent(s, host, c.env.SITE_TITLE || 'Shifts', calTitle(c.env))], `shift-${s.date}.ics`);
 });
 
 // ---------- Admin: login ----------
