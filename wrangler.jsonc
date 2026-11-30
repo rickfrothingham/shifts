@@ -29,7 +29,7 @@
     "TURNSTILE_SITE_KEY": "",
     // Email (via Resend). Sending turns on once the RESEND_API_KEY secret is set.
     // EMAIL_FROM must be an address on the domain verified in Resend.
-    "EMAIL_FROM": "futurehooman shifts <shifts@futurehooman.com>",
+    "EMAIL_FROM": "futurehooman shifts <shifts@updates.futurehooman.com>",
     // Where replies go (e.g. an organizer's inbox). Empty = replies go to EMAIL_FROM.
     "EMAIL_REPLY_TO": ""
   }

@@ -38,7 +38,7 @@ Sent through [Resend](https://resend.com) from `EMAIL_FROM` (in `wrangler.jsonc`
 - Email is required on the signup form; phone is optional. If someone signs up again with an email that's already known (new phone, lost link), it's treated as the same person: their answers are saved to their existing record and the link goes to that email, not to the new device.
 - Free plan limits: 3,000 emails a month and 100 a day.
 
-Setup: add `futurehooman.com` in Resend, add the DNS records it lists in Porkbun (they're on `send` and `resend._domainkey`, so they don't touch Gmail's records), verify, create an API key with sending access, and save it in the Worker as a **Secret** named `RESEND_API_KEY`.
+Setup: add `updates.futurehooman.com` in Resend (a subdomain, so its reputation and records are separate from Gmail and Brevo on the main domain), add the DNS records it lists in Porkbun with **Add** only (they go on `send.updates` and `resend._domainkey.updates`; don’t add a DMARC record, the domain already has one), verify, create an API key with sending access, and save it in the Worker as a **Secret** named `RESEND_API_KEY`.
 
 Local testing: add `EMAIL_DEV_LOG=1` to `.dev.vars` and emails are printed to the `wrangler dev` log instead of sent (`EMAIL_DEV_HTML=1` also prints the HTML, base64).
 
