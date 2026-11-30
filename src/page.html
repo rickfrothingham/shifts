@@ -1124,7 +1124,7 @@ function candRow(d, s, r, p, count, lead) {
       badge(shownRole), nameCell, h('span', { class: 'cnt' }, cnt),
       h('span', { class: 'opts' },
         h('button', { class: 'opt lead' + (on && r.asg.role === 'lead' ? ' on' : ''), disabled: !!leadIsOther && !(on && r.asg.role === 'lead'),
-          title: leadIsOther ? `${people[lead.volunteer_id]?.name || 'Someone'} is already the lead` : 'Assign as Shift Lead', onclick: () => assignAs('lead') }, badge('lead'), 'Lead'),
+          title: leadIsOther ? `${d.people.find((x) => x.volunteer_id === lead.volunteer_id)?.name || 'Someone'} is already the lead` : 'Assign as Shift Lead', onclick: () => assignAs('lead') }, badge('lead'), 'Lead'),
         h('button', { class: 'opt full' + (on && r.asg.role === 'full' ? ' on' : ''), title: 'Assign as Full shift', onclick: () => assignAs('full') }, badge('full'), 'Full')));
   } else {
     row = h('button', { class: cls, title, onclick: () => (on ? unassign() : assignAs(r.offered)) },
