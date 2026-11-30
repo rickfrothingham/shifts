@@ -29,7 +29,7 @@ The **Admin** button (top right) asks for a name and the shared admin password. 
 ## One-time setup
 
 1. **Deploy:** Cloudflare dashboard → Workers & Pages → Create → Import a repository → pick this repo → Deploy. The database is created on the first deploy.
-2. **Admin password:** Worker → Settings → Variables and Secrets → Add. Type **Secret**, name `ADMIN_PASSWORD`, value: a long passphrase (at least 12 characters; 4+ random words is good). If it's missing, admin login is turned off.
+2. **Admin password:** Worker → Settings → Variables and Secrets → Add. Type **Secret**, name `ADMIN_PASSWORD`, value: the shared admin password. If it's missing, admin login is turned off.
 3. **Spam protection (recommended before sharing widely):** Cloudflare dashboard → Turnstile → Add widget, hostname = the app's address. Put the **site key** in `wrangler.jsonc` → `TURNSTILE_SITE_KEY` (it's public), and the **secret key** as a Secret named `TURNSTILE_SECRET`. Add the secret first, then the site key; with a site key but no secret, signups are refused.
 
 ## Files

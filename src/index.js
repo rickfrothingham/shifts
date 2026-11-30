@@ -39,7 +39,7 @@ const ROLES = ['lead', 'full', 'partial', 'shadow'];
 const ROLE_NAMES = { lead: 'Shift Lead', full: 'Full shift', partial: 'Partial shift', shadow: 'Shadowing' };
 const STATUSES = ['draft', 'open', 'scheduling', 'published'];
 const MAX_CHOICES = ['1', '2', '3+'];
-const MIN_PASSWORD_LENGTH = 12;
+const MIN_PASSWORD_LENGTH = 1; // any non-empty password; the login rate limit does the protecting
 const SESSION_DAYS = 30;
 const COOKIE = 'shifts_admin';
 
