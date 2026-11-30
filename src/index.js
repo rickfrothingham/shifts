@@ -670,35 +670,56 @@ async function signupEmail(c, v, month, picks, maxShifts, withdrawn) {
   } catch (e) { console.error('[email] signup email failed', e); return false; }
 }
 
-// "Email me my link": for someone who lost their link or is on a new device.
-app.post('/api/me/send-link', async (c) => {
+// Sending someone their personal link, rate-limited. Returns 'sent' | 'limited' | 'unknown'.
+async function sendLinkTo(c, email) {
   const db = c.env.DB;
-  if (!emailOn(c.env)) return bad(c, 'Email isn’t set up yet. Please contact an organizer.', 503);
-  const b = await c.req.json().catch(() => ({}));
-  const email = str(b.email, 120).toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad(c, 'That email address doesn’t look right.');
   const ip = clientIp(c);
   const hourAgo = new Date(Date.now() - 3600e3).toISOString();
   const byIp = await db.prepare('SELECT COUNT(*) AS n FROM link_requests WHERE ip = ? AND at > ?').bind(ip, hourAgo).first();
   const byEmail = await db.prepare('SELECT COUNT(*) AS n FROM link_requests WHERE email = ? AND at > ?').bind(email, hourAgo).first();
-  if (byIp.n >= 10 || byEmail.n >= 3) return bad(c, 'We’ve sent a few links already. Please check your inbox (and spam folder), or try again in an hour.', 429);
+  if (byIp.n >= 20 || byEmail.n >= 3) return 'limited';
   await db.batch([
     db.prepare('INSERT INTO link_requests (at, ip, email) VALUES (?, ?, ?)').bind(now(), ip, email),
     db.prepare('DELETE FROM link_requests WHERE at < ?').bind(new Date(Date.now() - 864e5).toISOString()),
   ]);
   const v = await db.prepare('SELECT * FROM volunteers WHERE lower(email) = ? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 1').bind(email).first();
-  if (v) {
-    const link = await newLink(c, v.id);
-    const body = emailBody(c, {
-      heading: 'Here’s your link',
-      paras: [`Hi ${firstName(v.name)}, use this button to see your shifts and change your signup. It works on any phone or computer.`],
-      button: { text: 'Open my signup', href: link },
-      footer: 'You’re getting this because someone asked for your link on the shifts page. If that wasn’t you, you can ignore this email.',
-    });
-    await sendEmails(c, [{ to: v.email, subject: `Your link for ${c.env.SITE_TITLE || 'shifts'}`, ...body, volunteer_id: v.id, kind: 'link' }]);
-  }
-  // Same answer either way, so this can't be used to check who has signed up.
+  if (!v) return 'unknown';
+  const link = await newLink(c, v.id);
+  const body = emailBody(c, {
+    heading: 'Here’s your link',
+    paras: [`Hi ${firstName(v.name)}, use this button to see your shifts and change your signup. It works on any phone or computer.`],
+    button: { text: 'Open my signup', href: link },
+    footer: 'You’re getting this because someone asked for your link on the shifts page. If that wasn’t you, you can ignore this email.',
+  });
+  await sendEmails(c, [{ to: v.email, subject: `Your link for ${c.env.SITE_TITLE || 'shifts'}`, ...body, volunteer_id: v.id, kind: 'link' }]);
+  return 'sent';
+}
+const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+
+// "Email me my link": for someone who lost their link or is on a new device.
+app.post('/api/me/send-link', async (c) => {
+  if (!emailOn(c.env)) return bad(c, 'Email isn’t set up yet. Please contact an organizer.', 503);
+  const b = await c.req.json().catch(() => ({}));
+  const email = str(b.email, 120).toLowerCase();
+  if (!validEmail(email)) return bad(c, 'That email address doesn’t look right.');
+  const r = await sendLinkTo(c, email);
+  if (r === 'limited') return bad(c, 'We’ve sent a few links already. Please check your inbox (and spam folder), or try again in an hour.', 429);
+  // Same answer either way.
   return c.json({ ok: true });
+});
+
+// Step 1 of the signup form, on a device that doesn't know who you are: if this email has
+// signed up before, email them their link so they can load their previous answers.
+// (This does reveal whether an email is signed up; fine for this internal page.)
+app.post('/api/signup/check-email', async (c) => {
+  const db = c.env.DB;
+  const b = await c.req.json().catch(() => ({}));
+  const email = str(b.email, 120).toLowerCase();
+  if (!emailOn(c.env) || !validEmail(email)) return c.json({ known: false });
+  const known = await db.prepare('SELECT id FROM volunteers WHERE lower(email) = ? AND deleted_at IS NULL LIMIT 1').bind(email).first();
+  if (!known) return c.json({ known: false });
+  const r = await sendLinkTo(c, email);
+  return c.json({ known: true, emailed: r === 'sent', limited: r === 'limited' });
 });
 
 // "Not you?" on a shared device.

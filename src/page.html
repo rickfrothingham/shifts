@@ -600,13 +600,42 @@ function renderWizard() {
         h('label', { class: 'f' }, 'Phone (optional)'), phone,
         h('p', { class: 'small muted' }, (PUB.email_enabled ? 'We’ll email your confirmation and, later, your schedule. ' : '') + 'Only organizers see your contact info. The public schedule shows your first name and last initial.'),
         err),
-      h('div', { class: 'actions' }, next('Next', () => {
-        if (!W.name.trim()) return 'Please enter your name.';
-        if (!W.email.trim()) return 'Please enter your email.';
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(W.email.trim())) return 'That email address doesn’t look right.';
-        return '';
-      })));
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: async (e) => {
+        const msg = !W.name.trim() ? 'Please enter your name.'
+          : !W.email.trim() ? 'Please enter your email.'
+          : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(W.email.trim()) ? 'That email address doesn’t look right.' : '';
+        if (msg) { err.textContent = msg; return; }
+        // On a device that doesn't know them: have they signed up before with this email?
+        const addr = W.email.trim().toLowerCase();
+        if (PUB.email_enabled && !storedToken() && !W.editing && W.checked !== addr) {
+          e.target.disabled = true;
+          try {
+            const r = await api('POST', '/api/signup/check-email', { email: addr });
+            W.checked = addr;
+            if (r.known) { W.known = r; W.step = 'known'; renderWizard(); return; }
+          } catch { /* if the check fails, just carry on with the form */ }
+          e.target.disabled = false;
+        }
+        W.step = 2; renderWizard();
+      } }, 'Next')));
     setTimeout(() => name.focus(), 50);
+    return;
+  }
+
+  if (W.step === 'known') {
+    const r = W.known || {};
+    wizardFrame('Welcome back!', 1,
+      h('div', {},
+        h('p', {}, 'Looks like you’ve signed up before with ', h('b', {}, W.email.trim()), '.'),
+        r.emailed || r.limited
+          ? h('div', { class: 'panel', style: 'background:var(--bg)' },
+              h('p', { style: 'margin:0' }, r.emailed ? 'We’ve just emailed you a link that loads your previous answers.' : 'We’ve already emailed you a link recently that loads your previous answers.'),
+              h('p', { class: 'small muted', style: 'margin:6px 0 0' }, 'Open it on this phone or computer to see and change your signup. Not there in a few minutes? Check your spam folder.'))
+          : h('p', { class: 'small muted' }, 'Use “Email me my link” at the bottom of the page to load your previous answers.'),
+        h('p', { class: 'small muted' }, 'If you continue here instead, what you enter will replace any answers you already gave for this month.')),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn', onclick: () => { W.step = 2; renderWizard(); } }, 'Continue here'),
+        h('button', { class: 'btn primary', onclick: closeSheet }, 'I’ll check my email')));
     return;
   }
 
