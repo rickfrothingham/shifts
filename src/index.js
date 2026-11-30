@@ -126,6 +126,40 @@ const MIGRATIONS = [
        at TEXT NOT NULL)`,
     `CREATE INDEX IF NOT EXISTS login_failures_at ON login_failures(at)`,
   ],
+  // 2: email
+  [
+    // Extra personal links. Each email carries a fresh link; all of a person's links keep working.
+    `CREATE TABLE IF NOT EXISTS volunteer_tokens (
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       volunteer_id INTEGER NOT NULL,
+       token_hash TEXT NOT NULL UNIQUE,
+       created_at TEXT NOT NULL)`,
+    // What each person was last emailed about their shifts in a month, so "send updates"
+    // only emails people whose shifts changed since.
+    `CREATE TABLE IF NOT EXISTS notified (
+       month_id INTEGER NOT NULL,
+       volunteer_id INTEGER NOT NULL,
+       summary TEXT NOT NULL,
+       at TEXT NOT NULL,
+       PRIMARY KEY (month_id, volunteer_id))`,
+    `CREATE TABLE IF NOT EXISTS email_log (
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       at TEXT NOT NULL,
+       volunteer_id INTEGER,
+       month_id INTEGER,
+       kind TEXT NOT NULL,
+       to_addr TEXT NOT NULL,
+       ok INTEGER NOT NULL,
+       error TEXT NOT NULL DEFAULT '')`,
+    `CREATE INDEX IF NOT EXISTS email_log_at ON email_log(at)`,
+    // "Email me my link" requests, for rate limiting.
+    `CREATE TABLE IF NOT EXISTS link_requests (
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       at TEXT NOT NULL,
+       ip TEXT NOT NULL,
+       email TEXT NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS link_requests_at ON link_requests(at)`,
+  ],
 ];
 
 let schemaReady = null;
@@ -349,8 +383,104 @@ function setMeCookie(c, token) {
 async function volunteerFromToken(c) {
   const token = meToken(c);
   if (!token || token.length < 20 || token.length > 100) return null;
-  return c.env.DB.prepare('SELECT * FROM volunteers WHERE token_hash = ? AND deleted_at IS NULL').bind(await sha256(token)).first();
+  const hash = await sha256(token);
+  return c.env.DB.prepare(
+    `SELECT * FROM volunteers WHERE deleted_at IS NULL AND (token_hash = ?
+       OR id = (SELECT volunteer_id FROM volunteer_tokens WHERE token_hash = ?))`
+  ).bind(hash, hash).first();
 }
+const origin = (c) => new URL(c.req.url).origin;
+// A new personal link for someone (used in emails). Old links keep working.
+async function newLink(c, volunteerId) {
+  const token = randomToken();
+  await c.env.DB.prepare('INSERT INTO volunteer_tokens (volunteer_id, token_hash, created_at) VALUES (?, ?, ?)')
+    .bind(volunteerId, await sha256(token), now()).run();
+  return `${origin(c)}/#me=${token}`;
+}
+
+// ---------- Email (Resend) ----------
+// Turned on by the RESEND_API_KEY secret plus the EMAIL_FROM variable. With EMAIL_DEV_LOG=1
+// (local testing only) emails are written to the log instead of sent.
+
+const emailOn = (env) => env.EMAIL_DEV_LOG === '1' || !!(env.RESEND_API_KEY && env.EMAIL_FROM);
+const firstName = (name) => String(name || '').trim().split(/\s+/)[0] || 'there';
+
+// msgs: [{ to, subject, html, text, volunteer_id, month_id, kind }].
+// Returns { sent, failed, oks } where oks[i] says whether msgs[i] went out.
+async function sendEmails(c, msgs) {
+  const env = c.env, db = env.DB;
+  let sent = 0, failed = 0;
+  const oks = [];
+  for (let i = 0; i < msgs.length; i += 100) { // Resend's batch endpoint takes up to 100
+    const chunk = msgs.slice(i, i + 100);
+    let ok = false, error = '';
+    if (env.EMAIL_DEV_LOG === '1') {
+      for (const m of chunk) console.log(`[email] to=${m.to} subject=${m.subject}\n${m.text}` + (env.EMAIL_DEV_HTML === '1' ? `\n[email-html]${btoa(unescape(encodeURIComponent(m.html)))}[/email-html]` : ''));
+      ok = true;
+    } else {
+      try {
+        const body = chunk.map((m) => ({
+          from: env.EMAIL_FROM, to: [m.to], subject: m.subject, html: m.html, text: m.text,
+          ...(env.EMAIL_REPLY_TO ? { reply_to: env.EMAIL_REPLY_TO } : {}),
+        }));
+        const res = await fetch(chunk.length === 1 ? 'https://api.resend.com/emails' : 'https://api.resend.com/emails/batch', {
+          method: 'POST',
+          headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+          body: JSON.stringify(chunk.length === 1 ? body[0] : body),
+        });
+        ok = res.ok;
+        if (!ok) error = `${res.status} ${(await res.text()).slice(0, 300)}`;
+      } catch (e) { error = String(e).slice(0, 300); }
+      if (!ok) console.error('[email] send failed:', error);
+    }
+    const t = now();
+    await db.batch(chunk.map((m) => db.prepare('INSERT INTO email_log (at, volunteer_id, month_id, kind, to_addr, ok, error) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(t, m.volunteer_id ?? null, m.month_id ?? null, m.kind, m.to, ok ? 1 : 0, error)));
+    if (ok) sent += chunk.length; else failed += chunk.length;
+    for (let k = 0; k < chunk.length; k++) oks.push(ok);
+  }
+  return { sent, failed, oks };
+}
+
+// A plain, readable email: heading, paragraphs, an optional list, one button.
+function emailBody(c, { heading, paras = [], list = [], button, footer }) {
+  const title = c.env.SITE_TITLE || 'Shifts';
+  const reply = c.env.EMAIL_REPLY_TO ? 'Questions? Just reply to this email.' : 'Questions? Contact an organizer.';
+  const esc = escapeHtml;
+  const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f3f1ec">
+<div style="max-width:560px;margin:0 auto;padding:24px 16px;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1e2328">
+<div style="font-size:14px;color:#6b7077;margin-bottom:8px">${esc(title)}</div>
+<div style="background:#fff;border-radius:14px;padding:22px">
+<h1 style="font-size:20px;margin:0 0 12px">${esc(heading)}</h1>
+${paras.map((p) => `<p style="margin:0 0 12px">${esc(p)}</p>`).join('')}
+${list.length ? `<table role="presentation" style="border-collapse:collapse;width:100%;margin:4px 0 14px">${list.map((li) =>
+  `<tr><td style="padding:8px 0;border-top:1px solid #e7e4dd"><b>${esc(li.title)}</b>${li.sub ? `<br><span style="color:#6b7077;font-size:14px">${esc(li.sub)}</span>` : ''}${li.link ? `<br><a href="${esc(li.link.href)}" style="font-size:14px;color:#2b4c7e">${esc(li.link.text)}</a>` : ''}</td></tr>`).join('')}</table>` : ''}
+${button ? `<p style="margin:18px 0 6px"><a href="${esc(button.href)}" style="display:inline-block;background:#2b4c7e;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px">${esc(button.text)}</a></p>
+<p style="margin:0;font-size:13px;color:#6b7077">This button is your personal link. Don’t forward this email: anyone with the link can change your signup.</p>` : ''}
+</div>
+<p style="font-size:13px;color:#6b7077;margin:14px 4px">${esc(footer || 'You’re getting this because you signed up to help with shifts.')} ${esc(reply)}</p>
+</div></body></html>`;
+  const text = [heading, '', ...paras.flatMap((p) => [p, '']),
+    ...list.flatMap((li) => [`- ${li.title}${li.sub ? ` (${li.sub})` : ''}`, ...(li.link ? [`  ${li.link.text}: ${li.link.href}`] : [])]),
+    ...(list.length ? [''] : []),
+    ...(button ? [`${button.text}: ${button.href}`, '(This is your personal link. Don’t forward it: anyone with it can change your signup.)', ''] : []),
+    `${footer || 'You’re getting this because you signed up to help with shifts.'} ${reply}`].join('\n');
+  return { html, text };
+}
+
+function gcalLink(c, s, roleName) {
+  const f = (d, t) => d.replace(/-/g, '') + 'T' + t.replace(':', '') + '00';
+  const endDate = s.end <= s.start ? addDay(s.date) : s.date;
+  const u = new URL('https://calendar.google.com/calendar/render');
+  u.searchParams.set('action', 'TEMPLATE');
+  u.searchParams.set('text', `${c.env.SITE_TITLE || 'Shifts'}: ${s.label ? s.label + ' shift' : 'shift'}${roleName ? ` (${roleName})` : ''}`);
+  u.searchParams.set('dates', `${f(s.date, s.start)}/${f(endDate, s.end)}`);
+  u.searchParams.set('ctz', c.env.TIMEZONE || 'America/New_York');
+  u.searchParams.set('details', `${origin(c)}/`);
+  return u.toString();
+}
+const shiftLine = (s) => `${dayLabel(s.date)}, ${timeLabel(s.start)}–${timeLabel(s.end)}${s.label ? ' · ' + s.label : ''}`;
+const maxPhrase = (m) => (m === '3+' ? '3 or more shifts' : m === '1' ? 'up to 1 shift' : `up to ${m} shifts`);
 
 // ---------- Public API ----------
 
@@ -407,6 +537,7 @@ app.get('/api/public', async (c) => {
   return c.json({
     today, title: c.env.SITE_TITLE || 'Shifts', published, signups, me,
     turnstile_site_key: c.env.TURNSTILE_SITE_KEY || '',
+    email_enabled: emailOn(c.env),
   });
 });
 
@@ -438,8 +569,8 @@ app.post('/api/signup', async (c) => {
   const phone = str(b.phone, 40);
   const email = str(b.email, 120);
   if (!name) return bad(c, 'Please enter your name.');
-  if (!phone && !email) return bad(c, 'Please enter a phone number or email so we can reach you.');
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad(c, 'That email address doesn’t look right.');
+  if (!email) return bad(c, 'Please enter your email. We’ll send your confirmation and schedule there.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad(c, 'That email address doesn’t look right.');
   if (phone && phone.replace(/\D/g, '').length < 7) return bad(c, 'That phone number doesn’t look right.');
   const maxShifts = MAX_CHOICES.includes(String(b.max_shifts)) ? String(b.max_shifts) : null;
   const note = str(b.note, 500);
@@ -459,11 +590,19 @@ app.post('/api/signup', async (c) => {
   }
 
   let v = await volunteerFromToken(c);
+  // Signed up before with this email (e.g. on another phone)? Then it's the same person: their
+  // answers go on their existing record, this device doesn't get access to it, and the
+  // confirmation email (to the address on file) carries their link.
+  let viaEmail = false;
+  if (!v) {
+    const prior = await db.prepare('SELECT * FROM volunteers WHERE lower(email) = lower(?) AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 1').bind(email).first();
+    if (prior && emailOn(c.env)) { v = prior; viaEmail = true; }
+  }
   const existing = v ? await db.prepare('SELECT * FROM responses WHERE month_id = ? AND volunteer_id = ? AND deleted_at IS NULL').bind(month.id, v.id).first() : null;
   if (!picks.length && !existing) return bad(c, 'Pick at least one shift you could help with.');
   if (picks.length && !maxShifts) return bad(c, 'Please choose how many shifts you’d like.');
 
-  if (!v) {
+  if (!v || viaEmail) {
     try {
       if (!(await turnstileOk(c, b.turnstile))) return bad(c, 'Please complete the “I’m human” check and try again.');
     } catch (e) {
@@ -479,7 +618,7 @@ app.post('/api/signup', async (c) => {
     const r = await db.prepare('INSERT INTO volunteers (name, phone, email, token_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING *')
       .bind(name, phone, email, await sha256(newToken), t, t).first();
     v = r;
-  } else if (v.name !== name || v.phone !== phone || v.email !== email) {
+  } else if (!viaEmail && (v.name !== name || v.phone !== phone || v.email !== email)) {
     await db.prepare('UPDATE volunteers SET name = ?, phone = ?, email = ?, updated_at = ? WHERE id = ?').bind(name, phone, email, t, v.id).run();
   }
 
@@ -490,7 +629,8 @@ app.post('/api/signup', async (c) => {
       // Cleared everything: withdraw from this month.
       stmts.push(db.prepare('UPDATE responses SET deleted_at = ?, updated_at = ? WHERE id = ?').bind(t, t, existing.id));
       await db.batch(stmts);
-      return c.json({ ok: true, withdrawn: true, token: newToken });
+      const emailed = await signupEmail(c, v, month, [], null, true);
+      return c.json({ ok: true, withdrawn: true, token: newToken, emailed, email: v.email, via_email: viaEmail });
     }
     stmts.push(db.prepare('UPDATE responses SET max_shifts = ?, note = ?, updated_at = ? WHERE id = ?').bind(maxShifts, note, t, existing.id));
     for (const p of picks) {
@@ -505,7 +645,60 @@ app.post('/api/signup', async (c) => {
     }
     await db.batch(stmts);
   }
-  return c.json({ ok: true, token: newToken });
+  const emailed = await signupEmail(c, v, month, picks, maxShifts, false);
+  return c.json({ ok: true, token: newToken, emailed, email: v.email, via_email: viaEmail });
+});
+
+async function signupEmail(c, v, month, picks, maxShifts, withdrawn) {
+  if (!emailOn(c.env) || !v.email) return false;
+  try {
+    const shifts = await shiftsOf(c.env.DB, [month.id]);
+    const byId = Object.fromEntries(shifts.map((s) => [s.id, { date: s.date, start: s.start_time, end: s.end_time, label: s.label }]));
+    const link = await newLink(c, v.id);
+    const ml = monthLabel(month.ym);
+    const body = withdrawn
+      ? emailBody(c, { heading: `You’re off the list for ${ml}`, paras: [`Hi ${firstName(v.name)}, you won’t be scheduled for ${ml}. You can sign up again until signups close.`], button: { text: 'Sign up again', href: link } })
+      : emailBody(c, {
+          heading: `Thanks! We’ve got your ${ml} availability`,
+          paras: [`Hi ${firstName(v.name)}, you marked availability for ${picks.length} shift${picks.length === 1 ? '' : 's'}, and interest in staffing ${maxPhrase(maxShifts)} total.`,
+            'This isn’t the schedule yet. Once organizers finish it, we’ll email you the shifts you’re on.'],
+          list: picks.filter((p) => byId[p.shift_id]).map((p) => ({ title: shiftLine(byId[p.shift_id]), sub: ROLE_NAMES[p.role] + (p.detail ? `: ${p.detail}` : '') })),
+          button: { text: 'Change my answers', href: link },
+        });
+    const r = await sendEmails(c, [{ to: v.email, subject: withdrawn ? `You’re off the list for ${ml}` : `Got it: your ${ml} availability`, ...body, volunteer_id: v.id, month_id: month.id, kind: withdrawn ? 'withdrawn' : 'signup' }]);
+    return r.sent > 0;
+  } catch (e) { console.error('[email] signup email failed', e); return false; }
+}
+
+// "Email me my link": for someone who lost their link or is on a new device.
+app.post('/api/me/send-link', async (c) => {
+  const db = c.env.DB;
+  if (!emailOn(c.env)) return bad(c, 'Email isn’t set up yet. Please contact an organizer.', 503);
+  const b = await c.req.json().catch(() => ({}));
+  const email = str(b.email, 120).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad(c, 'That email address doesn’t look right.');
+  const ip = clientIp(c);
+  const hourAgo = new Date(Date.now() - 3600e3).toISOString();
+  const byIp = await db.prepare('SELECT COUNT(*) AS n FROM link_requests WHERE ip = ? AND at > ?').bind(ip, hourAgo).first();
+  const byEmail = await db.prepare('SELECT COUNT(*) AS n FROM link_requests WHERE email = ? AND at > ?').bind(email, hourAgo).first();
+  if (byIp.n >= 10 || byEmail.n >= 3) return bad(c, 'We’ve sent a few links already. Please check your inbox (and spam folder), or try again in an hour.', 429);
+  await db.batch([
+    db.prepare('INSERT INTO link_requests (at, ip, email) VALUES (?, ?, ?)').bind(now(), ip, email),
+    db.prepare('DELETE FROM link_requests WHERE at < ?').bind(new Date(Date.now() - 864e5).toISOString()),
+  ]);
+  const v = await db.prepare('SELECT * FROM volunteers WHERE lower(email) = ? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 1').bind(email).first();
+  if (v) {
+    const link = await newLink(c, v.id);
+    const body = emailBody(c, {
+      heading: 'Here’s your link',
+      paras: [`Hi ${firstName(v.name)}, use this button to see your shifts and change your signup. It works on any phone or computer.`],
+      button: { text: 'Open my signup', href: link },
+      footer: 'You’re getting this because someone asked for your link on the shifts page. If that wasn’t you, you can ignore this email.',
+    });
+    await sendEmails(c, [{ to: v.email, subject: `Your link for ${c.env.SITE_TITLE || 'shifts'}`, ...body, volunteer_id: v.id, kind: 'link' }]);
+  }
+  // Same answer either way, so this can't be used to check who has signed up.
+  return c.json({ ok: true });
 });
 
 // "Not you?" on a shared device.
@@ -673,6 +866,91 @@ app.post('/api/admin/months', async (c) => {
   return c.json({ id: m.id });
 });
 
+// ---------- Telling people about their shifts ----------
+// Each person's current shifts in a month, as a comparable string. If it differs from what we
+// last emailed them (notified.summary), they're due an email.
+async function notifyState(db, monthId) {
+  const rows = (await db.prepare(
+    // People who said "can't make it" still count as on the shift until an admin takes them off,
+    // so saying it doesn't by itself trigger a "your shifts changed" email.
+    `SELECT a.volunteer_id, a.role, a.detail, a.dropout_at, s.id AS shift_id, s.date, s.start_time, s.end_time, s.label,
+            v.name, v.email
+     FROM assignments a JOIN shifts s ON s.id = a.shift_id JOIN volunteers v ON v.id = a.volunteer_id
+     WHERE s.month_id = ? AND s.deleted_at IS NULL AND s.running = 1 AND a.removed_at IS NULL
+     ORDER BY s.date, s.start_time, s.id`
+  ).bind(monthId).all()).results;
+  const told = Object.fromEntries((await db.prepare('SELECT volunteer_id, summary FROM notified WHERE month_id = ?').bind(monthId).all()).results.map((r) => [r.volunteer_id, r.summary]));
+  const people = {};
+  for (const r of rows) {
+    const p = (people[r.volunteer_id] ||= { volunteer_id: r.volunteer_id, name: r.name, email: r.email, shifts: [] });
+    p.shifts.push({ id: r.shift_id, date: r.date, start: r.start_time, end: r.end_time, label: r.label, role: r.role, detail: r.detail, dropped: !!r.dropout_at });
+  }
+  // People we told before who now have no shifts.
+  const gone = Object.keys(told).map(Number).filter((id) => !people[id] && told[id] !== '');
+  if (gone.length) {
+    const vs = (await db.prepare(`SELECT id, name, email FROM volunteers WHERE id IN (${gone.map(() => '?').join(',')})`).bind(...gone).all()).results;
+    for (const v of vs) people[v.id] = { volunteer_id: v.id, name: v.name, email: v.email, shifts: [] };
+  }
+  const due = [];
+  for (const p of Object.values(people)) {
+    p.summary = p.shifts.map((s) => `${s.id}|${s.role}|${s.detail}|${s.date}|${s.start}|${s.end}|${s.label}`).join(';');
+    const before = told[p.volunteer_id];
+    if (before === p.summary || (before === undefined && p.summary === '')) continue;
+    p.kind = before === undefined || before === '' ? 'new' : p.summary === '' ? 'removed' : 'changed';
+    due.push(p);
+  }
+  due.sort((a, b) => a.name.localeCompare(b.name));
+  return due;
+}
+
+async function notifyMonth(c, month) {
+  const db = c.env.DB;
+  const due = await notifyState(db, month.id);
+  const withEmail = due.filter((p) => p.email);
+  const ml = monthLabel(month.ym);
+  const msgs = [];
+  for (const p of withEmail) {
+    const link = await newLink(c, p.volunteer_id);
+    const list = p.shifts.map((s) => ({ title: shiftLine(s), sub: ROLE_NAMES[s.role] + (s.detail ? `: ${s.detail}` : '') + (s.dropped ? ' · you told us you can’t make it' : ''),
+      link: s.dropped ? null : { text: 'Add to Google Calendar', href: gcalLink(c, s, ROLE_NAMES[s.role]) } }));
+    const n = p.shifts.length;
+    const body = p.kind === 'removed'
+      ? emailBody(c, { heading: `You’re no longer scheduled in ${ml}`, paras: [`Hi ${firstName(p.name)}, the ${ml} schedule changed and you’re not on any shifts now. Thanks for offering to help!`], button: { text: 'See the schedule', href: link } })
+      : emailBody(c, {
+          heading: p.kind === 'new' ? `You’re on the ${ml} schedule` : `Your ${ml} shifts changed`,
+          paras: [p.kind === 'new'
+            ? `Hi ${firstName(p.name)}, thanks for signing up! Here ${n === 1 ? 'is your shift' : `are your ${n} shifts`}:`
+            : `Hi ${firstName(p.name)}, the schedule was updated. Here ${n === 1 ? 'is your shift' : `are your ${n} shifts`} now:`],
+          list,
+          button: { text: 'See the schedule or tell us you can’t make it', href: link },
+        });
+    const subject = p.kind === 'removed' ? `You’re no longer scheduled in ${ml}` : p.kind === 'new' ? `Your ${ml} shifts` : `Update: your ${ml} shifts`;
+    msgs.push({ to: p.email, subject, ...body, volunteer_id: p.volunteer_id, month_id: month.id, kind: 'shifts-' + p.kind, _p: p });
+  }
+  const result = { sent: 0, failed: 0, no_email: due.filter((p) => !p.email).map((p) => p.name) };
+  if (!msgs.length) return result;
+  const r = await sendEmails(c, msgs.map(({ _p, ...m }) => m));
+  result.sent = r.sent; result.failed = r.failed;
+  const okMsgs = msgs.filter((_, i) => r.oks[i]);
+  if (okMsgs.length) {
+    // Remember what each person was told (only those whose email went out).
+    const t = now();
+    await db.batch(okMsgs.map((m) => db.prepare(
+      'INSERT INTO notified (month_id, volunteer_id, summary, at) VALUES (?, ?, ?, ?) ON CONFLICT(month_id, volunteer_id) DO UPDATE SET summary = excluded.summary, at = excluded.at'
+    ).bind(month.id, m._p.volunteer_id, m._p.summary, t)));
+    await logStmt(db, month.id, c.get('admin'), `Emailed ${r.sent} ${r.sent === 1 ? 'person' : 'people'} about their shifts`).run();
+  }
+  return result;
+}
+
+app.post('/api/admin/months/:id/notify', async (c) => {
+  const m = await getMonth(c.env.DB, parseInt(c.req.param('id'), 10));
+  if (!m) return bad(c, 'Month not found.', 404);
+  if (m.status !== 'published') return bad(c, 'Publish the month first.');
+  if (!emailOn(c.env)) return bad(c, 'Email isn’t set up yet.', 503);
+  return c.json(await notifyMonth(c, m));
+});
+
 const STATUS_LOG = {
   draft: 'Moved back to draft (hidden from volunteers)',
   open: 'Opened signups',
@@ -702,7 +980,11 @@ app.patch('/api/admin/months/:id', async (c) => {
     stmts.push(logStmt(db, m.id, c.get('admin'), d ? `Set signup deadline to ${dayLabel(d)}` : 'Removed signup deadline'));
   }
   if (stmts.length) await db.batch(stmts);
-  return c.json({ ok: true });
+  let emails = null;
+  if (b.status === 'published' && m.status !== 'published' && emailOn(c.env)) {
+    try { emails = await notifyMonth(c, m); } catch (e) { console.error('[email] publish emails failed', e); emails = { sent: 0, failed: -1, no_email: [] }; }
+  }
+  return c.json({ ok: true, emails });
 });
 
 app.delete('/api/admin/months/:id', async (c) => {
@@ -738,6 +1020,12 @@ app.get('/api/admin/months/:id', async (c) => {
     `SELECT id, name, phone, email FROM volunteers WHERE id IN (${extraIds.map(() => '?').join(',')})`
   ).bind(...extraIds).all()).results : [];
   const log = (await db.prepare('SELECT at, by, text FROM log WHERE month_id = ? ORDER BY at DESC LIMIT 200').bind(m.id).all()).results;
+  let email = { enabled: emailOn(c.env), due: [] };
+  if (m.status === 'published') {
+    email.due = (await notifyState(db, m.id)).map((p) => ({ volunteer_id: p.volunteer_id, name: p.name, kind: p.kind, has_email: !!p.email }));
+  }
+  const lastFail = (await db.prepare('SELECT at, error FROM email_log WHERE ok = 0 AND month_id = ? ORDER BY at DESC LIMIT 1').bind(m.id).first());
+  email.last_failure = lastFail || null;
 
   const respById = Object.fromEntries(responses.map((r) => [r.id, r]));
   return c.json({
@@ -760,6 +1048,7 @@ app.get('/api/admin/months/:id', async (c) => {
       dropped: !!a.dropout_at, dropout_note: a.dropout_note, assigned_by: a.assigned_by,
     })),
     log,
+    email,
   });
 });
 

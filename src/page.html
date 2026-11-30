@@ -403,8 +403,11 @@ function renderPublic() {
   if (d.me) {
     parts.push(h('p', { class: 'small muted narrow', style: 'text-align:center;margin-top:20px' },
       `This device remembers you as ${d.me.name}. `,
-      h('button', { class: 'btn link small', onclick: showMyLink }, 'My personal link'), ' · ',
+      d.email_enabled ? null : [h('button', { class: 'btn link small', onclick: showMyLink }, 'My personal link'), ' · '],
       h('button', { class: 'btn link small', onclick: forgetMe }, 'Not you?')));
+  } else if (d.email_enabled) {
+    parts.push(h('p', { class: 'small muted narrow', style: 'text-align:center;margin-top:20px' },
+      'Already signed up? ', h('button', { class: 'btn link small', onclick: sendLinkSheet }, 'Email me my link'), ' to see your shifts or change your answers.'));
   }
 
   put($('#publicView'), parts);
@@ -503,6 +506,25 @@ function showMyLink() {
     h('p', { class: 'small muted' }, 'Open this link on any phone or computer to see your shifts and change your answers. Keep it to yourself: anyone with it can change your signups.'),
     h('div', { class: 'linkbox' }, h('input', { value: link, readonly: true, onfocus: (e) => e.target.select() }), h('button', { class: 'btn small', onclick: () => copy(link) }, 'Copy')));
 }
+function sendLinkSheet() {
+  const email = h('input', { type: 'email', autocomplete: 'email', placeholder: 'you@example.com', maxlength: 120 });
+  const err = h('div', { class: 'err' });
+  const go = async (e) => {
+    e.preventDefault(); err.textContent = '';
+    const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+    try {
+      await api('POST', '/api/me/send-link', { email: email.value.trim() });
+      openSheet('Check your email',
+        h('p', {}, 'If ', h('b', {}, email.value.trim()), ' is signed up, we’ve sent it a link. Open it on this phone or computer.'),
+        h('p', { class: 'small muted' }, 'Nothing after a few minutes? Check your spam folder, or make sure it’s the email you signed up with.'),
+        h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: closeSheet }, 'OK')));
+    } catch (x) { err.textContent = x.message; btn.disabled = false; }
+  };
+  openSheet('Email me my link', h('form', { onsubmit: go },
+    h('p', { class: 'small muted', style: 'margin-top:0' }, 'Enter the email you signed up with. We’ll send a link that lets you see your shifts and change your answers.'),
+    email, err, h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'submit' }, 'Send my link'))));
+  setTimeout(() => email.focus(), 50);
+}
 function forgetMe() {
   openSheet('Not you?',
     h('p', {}, `This device will forget ${PUB.me.name}. Their signups stay as they are.`),
@@ -574,14 +596,14 @@ function renderWizard() {
       h('div', {},
         h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 1 of 4: about you'),
         h('label', { class: 'f' }, 'Your name'), name,
-        h('label', { class: 'f' }, 'Phone'), phone,
         h('label', { class: 'f' }, 'Email'), email,
-        h('p', { class: 'small muted' }, 'Phone or email is fine, whichever you prefer. Only organizers see it. The public schedule shows your first name and last initial.'),
+        h('label', { class: 'f' }, 'Phone (optional)'), phone,
+        h('p', { class: 'small muted' }, (PUB.email_enabled ? 'We’ll email your confirmation and, later, your schedule. ' : '') + 'Only organizers see your contact info. The public schedule shows your first name and last initial.'),
         err),
       h('div', { class: 'actions' }, next('Next', () => {
         if (!W.name.trim()) return 'Please enter your name.';
-        if (!W.phone.trim() && !W.email.trim()) return 'Please enter a phone number or email so organizers can reach you.';
-        if (W.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(W.email.trim())) return 'That email address doesn’t look right.';
+        if (!W.email.trim()) return 'Please enter your email.';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(W.email.trim())) return 'That email address doesn’t look right.';
         return '';
       })));
     setTimeout(() => name.focus(), 50);
@@ -650,12 +672,24 @@ function renderWizard() {
   if (W.step === 5) {
     const tok = storedToken();
     const link = personalLink(tok);
+    const R = W.result || {};
+    const emailNote = R.via_email
+      ? h('div', { class: 'panel', style: 'background:var(--bg)' },
+          h('b', {}, 'You’ve signed up before with this email'),
+          h('p', { class: 'small', style: 'margin:4px 0 0' }, `So we added this to your existing signup. We’ve emailed ${R.email} a link to see and change your answers.`))
+      : R.emailed
+        ? h('div', { class: 'panel', style: 'background:var(--bg)' },
+            h('p', { style: 'margin:0' }, 'We’ve emailed a confirmation to ', h('b', {}, R.email), '. It has a link to change your answers anytime.'),
+            h('p', { class: 'small muted', style: 'margin:6px 0 0' }, 'Don’t see it in a few minutes? Check your spam folder. Wrong address? ',
+              h('button', { class: 'btn link small', style: 'padding:0', onclick: () => { W.step = 1; renderWizard(); } }, 'Fix it')))
+        : null;
     wizardFrame(W.withdrawn ? 'You’re off the list' : `Thanks, ${W.name.trim().split(/\s+/)[0]}!`, 4,
       h('div', {},
         W.withdrawn
           ? h('p', {}, `You won’t be scheduled for ${monthShort(W.month.ym)}. You can sign up again until signups close.`)
-          : h('p', {}, `We’ve got your availability for ${monthShort(W.month.ym)}. Once organizers finish the schedule, it’ll appear on this page.`),
-        h('div', { class: 'panel', style: 'background:var(--bg)' },
+          : h('p', {}, `We’ve got your availability for ${monthShort(W.month.ym)}. Once organizers finish the schedule, ${PUB.email_enabled ? 'we’ll email you your shifts.' : 'it’ll appear on this page.'}`),
+        emailNote,
+        (R.emailed || R.via_email) ? null : h('div', { class: 'panel', style: 'background:var(--bg)' },
           h('b', {}, 'Save your personal link'),
           h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'This device will remember you. To change your answers from a different phone or computer, use this link. Keep it to yourself.'),
           h('div', { class: 'linkbox' }, h('input', { value: link, readonly: true, onfocus: (e) => e.target.select() }), h('button', { class: 'btn small', onclick: () => copy(link) }, 'Copy')))),
@@ -744,6 +778,8 @@ async function submitSignup(btn, err) {
     });
     if (out.token) saveToken(out.token);
     W.withdrawn = !!out.withdrawn;
+    W.result = out;
+    if (!out.via_email) W.editing = true;
     W.step = 5;
     renderWizard();
     loadPublic();
@@ -884,7 +920,13 @@ function renderAdmin() {
 function stageActions(d) {
   const m = d.month;
   const running = d.shifts.filter((s) => s.running);
-  const setStatus = async (status) => { try { await api('PATCH', `/api/admin/months/${m.id}`, { status }); toast('Saved'); loadAdmin(); } catch (e) { toast(e.message); } };
+  const setStatus = async (status) => {
+    try {
+      const out = await api('PATCH', `/api/admin/months/${m.id}`, { status });
+      if (out.emails) showEmailResult('Published', out.emails); else toast('Saved');
+      loadAdmin();
+    } catch (e) { toast(e.message); }
+  };
   const confirmSheet = (title, text, label, fn) => openSheet(title, ...[].concat(text).map((t) => h('p', {}, t)),
     h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Cancel'), h('button', { class: 'btn primary', onclick: () => { closeSheet(); fn(); } }, label)));
   const deadline = h('input', { type: 'date', value: m.deadline || '', style: 'width:auto', onchange: async (e) => {
@@ -917,7 +959,8 @@ function stageActions(d) {
       h('div', { class: 'row', style: 'width:100%' }, h('span', { class: 'spacer' }),
         h('button', { class: 'btn link small', onclick: () => setStatus(d.people.some((p) => p.responded) ? 'open' : 'draft') }, d.people.some((p) => p.responded) ? '← Reopen signups' : '← Back to draft'),
         h('button', { class: 'btn primary', disabled: !running.length, onclick: () => confirmSheet('Publish the schedule?',
-          [`${running.length} shift${running.length === 1 ? '' : 's'} will appear on the public page and in the calendar feed, with first names and last initials.`,
+          [`${running.length} shift${running.length === 1 ? '' : 's'} will appear on the public page, with first names and last initials.`,
+           d.email.enabled ? 'Everyone on a shift gets an email listing their shifts, with a link to say if they can’t make it.' : null,
            noLead.length ? `Heads up: ${noLead.length} shift${noLead.length === 1 ? ' has' : 's have'} no lead yet (${noLead.map((s) => fmtDay(s.date)).join(', ')}).` : null].filter(Boolean),
           'Publish', () => setStatus('published')) }, 'Publish →')));
   } else {
@@ -925,10 +968,37 @@ function stageActions(d) {
     put(bar,
       h('span', { class: 'small muted' }, 'Live on the public page. Changes you make below show up right away.'),
       drops ? h('span', { class: 'pill red' }, `${drops} can’t make it`) : null,
+      emailPanel(d),
       h('div', { class: 'row', style: 'width:100%' }, h('span', { class: 'spacer' }),
         h('button', { class: 'btn link small', onclick: () => confirmSheet('Unpublish?', 'The schedule will disappear from the public page and calendar feed until you publish again.', 'Unpublish', () => setStatus('scheduling')) }, 'Unpublish')));
   }
   return bar;
+}
+
+const KIND_TEXT = { new: 'not emailed yet', changed: 'shifts changed', removed: 'taken off all shifts' };
+function emailPanel(d) {
+  const e = d.email;
+  if (!e.enabled) return h('div', { class: 'small muted', style: 'width:100%' }, 'Emails aren’t set up yet, so nobody is emailed about their shifts.');
+  const due = e.due.filter((p) => p.has_email);
+  const noEmail = e.due.filter((p) => !p.has_email);
+  if (!due.length && !noEmail.length) return h('div', { class: 'small', style: 'width:100%;color:var(--ok);font-weight:600' }, '✓ Everyone on a shift has been emailed their current shifts.');
+  const send = async (ev) => {
+    ev.target.disabled = true;
+    try { showEmailResult('Done', await api('POST', `/api/admin/months/${d.month.id}/notify`, {})); loadAdmin(); }
+    catch (x) { toast(x.message); ev.target.disabled = false; }
+  };
+  return h('div', { class: 'panel', style: 'width:100%;border:2px solid var(--soon)' },
+    due.length ? [
+      h('b', {}, `${due.length} ${due.length === 1 ? 'person hasn’t' : 'people haven’t'} been emailed about changes`),
+      h('div', { class: 'small muted', style: 'margin:4px 0 8px' }, due.map((p) => `${p.name} (${KIND_TEXT[p.kind]})`).join(', ')),
+      h('button', { class: 'btn primary small', onclick: send }, `Email ${due.length === 1 ? 'them' : 'all ' + due.length} now`),
+      h('div', { class: 'small muted', style: 'margin-top:6px' }, 'Finish your changes first, then send once, so people get one email instead of several.')] : null,
+    noEmail.length ? h('div', { class: 'small', style: 'margin-top:8px' }, `No email address for ${noEmail.map((p) => p.name).join(', ')}. Let them know directly.`) : null,
+    e.last_failure ? h('div', { class: 'small', style: 'margin-top:8px;color:var(--warn)' }, `Last send failed: ${e.last_failure.error}`) : null);
+}
+function showEmailResult(what, r) {
+  if (r.failed === -1 || r.failed > 0) { toast(`${what}, but some emails failed to send. Try “Email them now” again.`); return; }
+  toast(`${what}. Emailed ${r.sent} ${r.sent === 1 ? 'person' : 'people'}.${r.no_email.length ? ` ${r.no_email.length} had no email.` : ''}`);
 }
 
 let lastShiftInput = { start: '17:00', end: '20:00', label: '' };
@@ -1130,7 +1200,7 @@ async function addPersonSheet(d, s) {
     all.filter((v) => !already.has(v.id)).map((v) => h('option', { value: v.id }, v.name + (v.phone || v.email ? ` (${v.phone || v.email})` : ''))),
     h('option', { value: 'new' }, '+ Someone new…'));
   const newName = h('input', { placeholder: 'Full name', maxlength: 80 });
-  const newContact = h('input', { placeholder: 'Phone or email (optional)', maxlength: 120 });
+  const newContact = h('input', { placeholder: 'Email (so they get their schedule), or phone', maxlength: 120 });
   const newBox = h('div', { hidden: true }, h('label', { class: 'f' }, 'Name'), newName, h('label', { class: 'f' }, 'Contact'), newContact);
   sel.addEventListener('change', () => { newBox.hidden = sel.value !== 'new'; });
   const role = h('select', {}, ROLES.map((r) => h('option', { value: r, selected: r === 'full' }, ROLE[r].name)));

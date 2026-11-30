@@ -26,6 +26,22 @@ The **Admin** button (top right) asks for a name and the shared admin password. 
 - Each shift has **Add to calendar** (Google Calendar link or an .ics file). These are one-time copies and won't update.
 - `/calendar.ics` is a feed of every published shift. It's no longer linked from the page (the group already has a shared Google Calendar), but it still works if anyone wants to subscribe to it by address.
 
+## Email
+
+Sent through [Resend](https://resend.com) from `EMAIL_FROM` (in `wrangler.jsonc`). Nothing is sent until the `RESEND_API_KEY` secret is set.
+
+- **Signup confirmation** each time someone submits or changes their availability, with a "Change my answers" link.
+- **Your shifts** when a month is published, to everyone on a shift (with Add to Google Calendar links and a "can't make it" link).
+- **Changes after publishing** are not sent automatically: the admin view lists who hasn't been told and has an **Email them now** button, so a batch of edits becomes one email per person.
+- **Email me my link** on the public page re-sends someone's personal link (rate-limited; the page never says whether an address is signed up).
+- Every email carries a fresh personal link; all of a person's links keep working.
+- Email is required on the signup form; phone is optional. If someone signs up again with an email that's already known (new phone, lost link), it's treated as the same person: their answers are saved to their existing record and the link goes to that email, not to the new device.
+- Free plan limits: 3,000 emails a month and 100 a day.
+
+Setup: add `futurehooman.com` in Resend, add the DNS records it lists in Porkbun (they're on `send` and `resend._domainkey`, so they don't touch Gmail's records), verify, create an API key with sending access, and save it in the Worker as a **Secret** named `RESEND_API_KEY`.
+
+Local testing: add `EMAIL_DEV_LOG=1` to `.dev.vars` and emails are printed to the `wrangler dev` log instead of sent (`EMAIL_DEV_HTML=1` also prints the HTML, base64).
+
 ## One-time setup
 
 1. **Deploy:** Cloudflare dashboard → Workers & Pages → Create → Import a repository → pick this repo → Deploy. The database is created on the first deploy.
