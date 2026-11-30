@@ -158,6 +158,7 @@
   .chip { padding: 7px 12px; border-radius: 999px; background: var(--card); border: 1px solid var(--line);
     font-size: 14px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
   .chip.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .chip.ghost { border-style: dashed; }
   .stage { display: flex; gap: 4px; margin: 14px 0 6px; }
   .stage div { flex: 1; text-align: center; font-size: 12px; font-weight: 600; padding: 6px 2px; border-radius: 8px; background: var(--panel); color: var(--muted); }
   .stage div.done { color: var(--ink); }
@@ -760,7 +761,18 @@ async function submitSignup(btn, err) {
 // ADMIN
 // ======================================================================
 let AM = { months: [], monthId: null, detail: null };
-try { AM.monthId = parseInt(sessionStorage.getItem('shifts_month') || '', 10) || null; } catch {}
+try { const v = sessionStorage.getItem('shifts_month') || ''; AM.monthId = v.startsWith('v:') ? v : parseInt(v, 10) || null; } catch {}
+const nextYm = (ym) => { const [y, m] = ym.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; };
+// The month chips: every saved month, plus this month and next month as "not set up yet"
+// placeholders (id 'v:YYYY-MM') if they don't exist, so they're always one tap away.
+// "This month" for planning purposes: in a month's last week, next month is what matters.
+function planningYm() { const d = dateObj(AM.today); d.setDate(d.getDate() + 7); return d.toLocaleDateString('en-CA').slice(0, 7); }
+function monthList() {
+  const cur = planningYm();
+  const list = AM.months.map((m) => ({ ...m }));
+  for (const ym of [cur, nextYm(cur)]) if (!list.some((m) => m.ym === ym)) list.push({ id: 'v:' + ym, ym, label: monthName(ym), virtual: true });
+  return list.sort((a, b) => a.ym.localeCompare(b.ym));
+}
 
 function setView(v) {
   VIEW = v;
@@ -807,8 +819,8 @@ async function loadAdmin() {
   try {
     const out = await api('GET', '/api/admin/months');
     AM.months = out.months; AM.today = out.today;
-    if (!AM.months.some((m) => m.id === AM.monthId)) AM.monthId = pickDefaultMonth();
-    AM.detail = AM.monthId ? await api('GET', `/api/admin/months/${AM.monthId}`) : null;
+    if (!monthList().some((m) => m.id === AM.monthId)) AM.monthId = pickDefaultMonth();
+    AM.detail = typeof AM.monthId === 'number' ? await api('GET', `/api/admin/months/${AM.monthId}`) : null;
   } catch (e) {
     if (e.status === 401) { ADMIN = null; renderHeader(); setView('public'); toast('Please log in again.'); return; }
     put($('#adminView'), h('div', { class: 'empty' }, e.message)); return;
@@ -816,9 +828,12 @@ async function loadAdmin() {
   renderAdmin();
 }
 function pickDefaultMonth() {
-  // The earliest month that isn't published yet, else the latest one.
-  const unpublished = AM.months.filter((m) => m.status !== 'published').sort((a, b) => a.ym.localeCompare(b.ym));
-  return (unpublished[0] || AM.months[0] || {}).id || null;
+  // This month, unless it's already published and a later month still needs work.
+  const cur = planningYm();
+  const list = monthList();
+  const todo = list.find((m) => m.ym >= cur && m.status !== 'published');
+  const curM = list.find((m) => m.ym === cur);
+  return (curM && curM.status !== 'published' ? curM : todo || curM).id;
 }
 function selectMonth(id) { AM.monthId = id; try { sessionStorage.setItem('shifts_month', id); } catch {} loadAdmin(); }
 
@@ -828,13 +843,20 @@ const STAGES = [
 
 function renderAdmin() {
   const chips = h('div', { class: 'months' },
-    [...AM.months].sort((a, b) => a.ym.localeCompare(b.ym)).map((m) => h('button', { class: 'chip' + (m.id === AM.monthId ? ' on' : ''), onclick: () => selectMonth(m.id) },
-      m.label, h('span', { class: 'small', style: 'opacity:.7' }, STAGES.find((s) => s[0] === m.status)[1]))),
-    h('button', { class: 'chip', onclick: newMonthSheet }, '+ New month'));
+    monthList().map((m) => h('button', { class: 'chip' + (m.id === AM.monthId ? ' on' : '') + (m.virtual ? ' ghost' : ''), onclick: () => selectMonth(m.id) },
+      m.label, h('span', { class: 'small', style: 'opacity:.7' }, m.virtual ? 'Not set up' : STAGES.find((s) => s[0] === m.status)[1]))),
+    h('button', { class: 'chip', onclick: newMonthSheet }, '+ Add month'));
 
   if (!AM.detail) {
-    put($('#adminView'), chips, h('div', { class: 'empty' }, h('b', { style: 'display:block;font-size:20px;color:var(--ink);margin-bottom:6px' }, 'No months yet'),
-      'Start by adding next month, then add its possible shifts.'));
+    const ym = String(AM.monthId).slice(2);
+    const isCur = ym === planningYm();
+    put($('#adminView'), chips, h('h2', {}, monthName(ym)),
+      h('div', { class: 'panel' },
+        h('p', { style: 'margin-top:0' }, `${monthName(ym)} isn’t set up yet.`),
+        h('p', { class: 'small muted' }, isCur
+          ? 'If this month’s schedule is already decided, set it up, add its shifts, choose “Skip signups”, and add who’s on each shift. Once you publish, it shows on the public page.'
+          : 'Set it up, add the possible shifts, then open signups to the community.'),
+        h('button', { class: 'btn primary', onclick: () => createMonth(ym) }, `Set up ${monthShort(ym)}`)));
     return;
   }
   const d = AM.detail, m = d.month;
@@ -843,7 +865,7 @@ function renderAdmin() {
 
   const parts = [chips, h('h2', {}, m.label), stage, stageActions(d)];
 
-  if (m.status === 'draft' || m.status === 'open') parts.push(shiftEditor(d));
+  parts.push(shiftEditor(d));
   if (m.status !== 'draft') {
     parts.push(h('h3', {}, m.status === 'open' ? `Shift cards (${d.people.filter((p) => p.responded).length} people so far)` : 'Shift cards'));
     if (m.status === 'open') parts.push(h('p', { class: 'small muted', style: 'margin-top:-4px' }, 'You can start assigning while signups are open. Nothing is public until you publish.'));
@@ -873,7 +895,11 @@ function stageActions(d) {
       h('div', { class: 'row', style: 'width:100%' }, h('label', { class: 'small muted' }, 'Signup deadline'), deadline, h('span', { class: 'spacer' }),
         h('button', { class: 'btn primary', disabled: !d.shifts.length, onclick: () => confirmSheet('Open signups?',
           [`${d.shifts.length} shift${d.shifts.length === 1 ? '' : 's'} will appear on the public page for anyone to sign up.`, m.deadline ? `Signups close at the end of ${fmtDayLong(m.deadline)}.` : 'There’s no deadline set. You can close signups by hand.'],
-          'Open signups', () => setStatus('open')) }, 'Open signups →')));
+          'Open signups', () => setStatus('open')) }, 'Open signups →')),
+      h('div', { class: 'row', style: 'width:100%' }, h('span', { class: 'spacer' }),
+        h('button', { class: 'btn link small', disabled: !d.shifts.length, onclick: () => confirmSheet('Skip signups?',
+          ['For a month whose schedule is already decided. Volunteers won’t see a signup form; you add people to each shift yourself with “+ Add someone”, then publish.'],
+          'Skip signups', () => setStatus('scheduling')) }, 'Already planned? Skip signups and assign people directly →')));
   } else if (m.status === 'open') {
     const closed = m.deadline && AM.today > m.deadline;
     put(bar,
@@ -887,7 +913,7 @@ function stageActions(d) {
     put(bar,
       h('span', { class: 'small muted' }, 'Tick people on each card (one Lead per shift). Untick “Running” on days you won’t do. Nothing is public until you publish.'),
       h('div', { class: 'row', style: 'width:100%' }, h('span', { class: 'spacer' }),
-        h('button', { class: 'btn link small', onclick: () => setStatus('open') }, '← Reopen signups'),
+        h('button', { class: 'btn link small', onclick: () => setStatus(d.people.some((p) => p.responded) ? 'open' : 'draft') }, d.people.some((p) => p.responded) ? '← Reopen signups' : '← Back to draft'),
         h('button', { class: 'btn primary', disabled: !running.length, onclick: () => confirmSheet('Publish the schedule?',
           [`${running.length} shift${running.length === 1 ? '' : 's'} will appear on the public page and in the calendar feed, with first names and last initials.`,
            noLead.length ? `Heads up: ${noLead.length} shift${noLead.length === 1 ? ' has' : 's have'} no lead yet (${noLead.map((s) => fmtDay(s.date)).join(', ')}).` : null].filter(Boolean),
@@ -935,7 +961,7 @@ function shiftEditor(d) {
       h('div', { class: 'full' }, h('button', { class: 'btn primary', style: 'width:100%', onclick: add }, '+ Add shift'))),
     err);
   const title = `Possible shifts (${d.shifts.length})`;
-  if (m.status === 'open') return h('details', {}, h('summary', {}, title + ': add or change'), body);
+  if (m.status !== 'draft') return h('details', {}, h('summary', {}, title + ': add or change'), body);
   return h('section', {}, h('h3', {}, title), body);
 }
 
@@ -971,6 +997,9 @@ function deleteMonth(m) {
     h('p', {}, 'It disappears from the public page and the admin list. (Nothing is erased; it can be recovered from the database if needed.)'),
     h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Cancel'),
       h('button', { class: 'btn primary', onclick: async () => { try { await api('DELETE', `/api/admin/months/${m.id}`); closeSheet(); AM.monthId = null; loadAdmin(); } catch (e) { toast(e.message); } } }, 'Delete')));
+}
+async function createMonth(ym) {
+  try { const out = await api('POST', '/api/admin/months', { ym }); selectMonth(out.id); } catch (e) { toast(e.message); }
 }
 function newMonthSheet() {
   const taken = new Set(AM.months.map((m) => m.ym));
@@ -1036,7 +1065,7 @@ function cardsView(d) {
     } }), 'Running');
 
     const body = s.running ? h('div', { class: 'cardlist' },
-      list.length ? list.map((r) => candRow(d, s, r, people[r.vid], counts[r.vid] || 0, lead)) : h('div', { class: 'small muted', style: 'padding:6px 4px' }, 'No one has marked this shift.'),
+      list.length ? list.map((r) => candRow(d, s, r, people[r.vid], counts[r.vid] || 0, lead)) : h('div', { class: 'small muted', style: 'padding:6px 4px' }, d.people.some((p) => p.responded) ? 'No one has marked this shift.' : 'No one on this shift yet.'),
       h('button', { class: 'btn link small', onclick: () => addPersonSheet(d, s) }, '+ Add someone')) : h('div', { class: 'small muted', style: 'padding-top:6px' }, `Not running. ${avail.length} ${avail.length === 1 ? 'person' : 'people'} had marked it.`);
 
     return h('div', { class: `scard ${s.running ? 'cov-' + cov.cls : 'off'}` },
@@ -1106,11 +1135,12 @@ async function addPersonSheet(d, s) {
   const detail = h('input', { placeholder: 'Which part?', maxlength: 120, hidden: true });
   role.addEventListener('change', () => { detail.hidden = role.value !== 'partial'; });
   const err = h('div', { class: 'err' });
+  const added = h('div', { class: 'small', style: 'color:var(--ok);margin-top:10px;font-weight:600' });
   openSheet('Add someone',
-    h('p', { class: 'small muted' }, `${fmtDayLong(s.date)}, ${shiftTitle(s)}. For people who didn’t use the form, e.g. they texted you.`),
+    h('p', { class: 'small muted' }, `${fmtDayLong(s.date)}, ${shiftTitle(s)}. For people who didn’t use the form, e.g. they texted you, or when entering a schedule that’s already decided.`),
     h('label', { class: 'f' }, 'Person'), sel, newBox,
-    h('label', { class: 'f' }, 'Role'), role, detail, err,
-    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Cancel'),
+    h('label', { class: 'f' }, 'Role'), role, detail, added, err,
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Done'),
       h('button', { class: 'btn primary', onclick: async () => {
         err.textContent = '';
         try {
@@ -1122,7 +1152,13 @@ async function addPersonSheet(d, s) {
             vid = (await api('POST', '/api/admin/volunteers', { name: newName.value, phone: isEmail ? '' : c, email: isEmail ? c : '' })).id;
           }
           await api('POST', `/api/admin/shifts/${s.id}/assign`, { volunteer_id: vid, role: role.value, detail: detail.value });
-          closeSheet(); loadAdmin();
+          // Stay open so several people can be added in a row.
+          const who = sel.value === 'new' ? newName.value.trim() : sel.selectedOptions[0].textContent.replace(/ \(.*\)$/, '');
+          if (sel.value !== 'new') sel.selectedOptions[0].remove();
+          sel.value = ''; newName.value = ''; newContact.value = ''; newBox.hidden = true;
+          role.value = 'full'; detail.value = ''; detail.hidden = true;
+          err.textContent = ''; added.textContent = `Added ${who}. Add someone else, or press Done.`;
+          loadAdmin();
         } catch (e) { err.textContent = e.message; }
       } }, 'Add')));
 }
