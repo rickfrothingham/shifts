@@ -275,6 +275,89 @@ async function readSession(secret, value) {
 }
 const passwordReady = (c) => !!c.env.ADMIN_PASSWORD && c.env.ADMIN_PASSWORD.length >= MIN_PASSWORD_LENGTH;
 
+// ---------- Site password ----------
+// If the SITE_PASSWORD secret is set, every page and API needs it first (one field, no name).
+// Entering it sets a long-lived signed cookie; changing the password locks everyone out again.
+// Volunteers who arrive with their personal link (or whose device already knows them) are let
+// through without it, so links in emails just work. With no SITE_PASSWORD, the site is open.
+const SITE_COOKIE = 'shifts_site';
+async function siteCookieOk(c) {
+  const v = getCookie(c, SITE_COOKIE) || '';
+  const [exp, sig] = v.split('.');
+  if (!exp || !sig || Number(exp) < Date.now()) return false;
+  return sameText(sig, await hmac('site:' + c.env.SITE_PASSWORD, exp));
+}
+async function grantSite(c) {
+  const exp = String(Date.now() + 400 * 864e5);
+  setCookie(c, SITE_COOKIE, `${exp}.${await hmac('site:' + c.env.SITE_PASSWORD, exp)}`, {
+    httpOnly: true, sameSite: 'Lax', path: '/', maxAge: 400 * 86400, secure: new URL(c.req.url).protocol === 'https:',
+  });
+}
+
+const GATE_HTML = (title) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f1ec;--card:#fff;--ink:#1e2328;--muted:#6b7077;--line:#dedad2;--brand:#2b4c7e;--brand-ink:#fff;--warn:#b5442b}
+@media (prefers-color-scheme:dark){:root{--bg:#121417;--card:#252a30;--ink:#eceef0;--muted:#9aa0a7;--line:#353a41;--brand:#6f9ad6;--brand-ink:#0e1420;--warn:#ef8a71}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:20px}
+form{background:var(--card);border-radius:18px;padding:24px;width:100%;max-width:360px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+h1{font-size:20px;margin:0 0 4px}p{color:var(--muted);font-size:14px;margin:0 0 16px}
+input{font:inherit;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:12px;width:100%}
+input:focus{outline:2px solid var(--brand);border-color:transparent}
+button{font:inherit;font-weight:600;margin-top:12px;width:100%;padding:12px;border:0;border-radius:10px;background:var(--brand);color:var(--brand-ink);cursor:pointer}
+.err{color:var(--warn);font-size:14px;margin-top:10px;min-height:1em}
+</style></head><body>
+<form id="f"><h1>${title}</h1><p>Enter the site password to continue.</p>
+<input id="pw" type="password" autocomplete="current-password" aria-label="Site password" autofocus>
+<button type="submit">Open</button><div class="err" id="err"></div></form>
+<script>
+const post = (body) => fetch('/api/site-login', { method: 'POST', headers: { 'content-type': 'application/json', 'x-shifts': '1' }, body: JSON.stringify(body) });
+// Arriving from an email with a personal link? That's enough to get in.
+const m = location.hash.match(/^#me=([A-Za-z0-9_-]{20,100})$/);
+if (m) post({ token: m[1] }).then((r) => { if (r.ok) location.reload(); });
+document.getElementById('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = document.getElementById('err'); err.textContent = '';
+  const r = await post({ password: document.getElementById('pw').value }).catch(() => null);
+  if (r && r.ok) { location.reload(); return; }
+  const d = r ? await r.json().catch(() => ({})) : {};
+  err.textContent = d.error || 'Couldn’t reach the server. Try again.';
+});
+</script></body></html>`;
+
+app.post('/api/site-login', async (c) => {
+  if (!c.env.SITE_PASSWORD) return c.json({ ok: true });
+  if (c.req.header('x-shifts') !== '1') return bad(c, 'Bad request', 403);
+  await ensureSchema(c.env.DB);
+  const db = c.env.DB;
+  const b = await c.req.json().catch(() => ({}));
+  if (b.token) {
+    if (await volunteerFromToken(c, String(b.token))) { await grantSite(c); return c.json({ ok: true }); }
+    return bad(c, 'That link isn’t valid anymore. Enter the site password instead.', 401);
+  }
+  const ip = 'site:' + clientIp(c);
+  const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  const n = (await db.prepare('SELECT COUNT(*) AS n FROM login_failures WHERE ip = ? AND at > ?').bind(ip, since).first()).n;
+  if (n >= 10) return bad(c, 'Too many wrong tries. Please wait 15 minutes.', 429);
+  if (!sameText(String(b.password || ''), c.env.SITE_PASSWORD)) {
+    await db.prepare('INSERT INTO login_failures (ip, at) VALUES (?, ?)').bind(ip, now()).run();
+    return bad(c, 'Wrong password.', 401);
+  }
+  await grantSite(c);
+  return c.json({ ok: true });
+});
+
+app.use('*', async (c, next) => {
+  if (!c.env.SITE_PASSWORD || c.req.path === '/api/site-login') return next();
+  if (await siteCookieOk(c)) return next();
+  // A device that already knows the volunteer gets in too.
+  await ensureSchema(c.env.DB);
+  if (await volunteerFromToken(c)) { await grantSite(c); return next(); }
+  if (c.req.path.startsWith('/api/')) return c.json({ error: 'site_locked' }, 401, { 'cache-control': 'no-store' });
+  if (c.req.method === 'GET' && c.req.path === '/') return c.html(GATE_HTML(escapeHtml(c.env.SITE_TITLE || 'Shifts')), 200, PAGE_HEADERS);
+  return c.text('Not found', 404);
+});
+
 // ---------- Middleware ----------
 
 app.use('/api/*', async (c, next) => {
@@ -380,8 +463,8 @@ function setMeCookie(c, token) {
     secure: new URL(c.req.url).protocol === 'https:',
   });
 }
-async function volunteerFromToken(c) {
-  const token = meToken(c);
+async function volunteerFromToken(c, explicit) {
+  const token = explicit || meToken(c);
   if (!token || token.length < 20 || token.length > 100) return null;
   const hash = await sha256(token);
   return c.env.DB.prepare(

@@ -17,6 +17,10 @@ After publishing, a volunteer can press **Can't make it** on their shift. Their 
 - Contact details are only visible to admins. The public page and calendar show "First L." (or just the first name if that's all they gave).
 - Volunteers never see each other's availability.
 
+## Site password
+
+If the `SITE_PASSWORD` secret is set, the whole site (page, API, calendar files) shows a one-field password screen first. Getting in sets a cookie that lasts about a year on that device; changing the secret locks everyone out again. People who open their personal link from an email, or whose device already knows them, get in without typing it. Without the secret, the site is open. Wrong tries are limited to 10 per 15 minutes per device.
+
 ## Admin access
 
 The **Admin** button (top right) asks for a name and the shared admin password. The name is only for the change history. Logging in lasts 30 days on that device. Changing the password logs everyone out. After 8 wrong passwords from one place (or 40 overall) logins are blocked for 15 minutes.

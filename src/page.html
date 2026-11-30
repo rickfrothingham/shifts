@@ -327,6 +327,7 @@ async function api(method, path, body) {
   }
   let data = {};
   try { data = await res.json(); } catch {}
+  if (res.status === 401 && data.error === 'site_locked') { location.reload(); throw new Error('Please enter the site password.'); }
   if (!res.ok) { const e = new Error(data.error || `Something went wrong (${res.status}).`); e.status = res.status; throw e; }
   return data;
 }

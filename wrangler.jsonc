@@ -4,7 +4,7 @@
   "main": "src/index.js",
   "compatibility_date": "2026-10-01",
 
-  // ADMIN_PASSWORD and TURNSTILE_SECRET are NOT set here: they're secrets, set in the
+  // ADMIN_PASSWORD, SITE_PASSWORD, RESEND_API_KEY and TURNSTILE_SECRET are NOT set here: they're secrets, set in the
   // Cloudflare dashboard (Worker → Settings → Variables and Secrets, type "Secret").
   // See the README.
 
