@@ -302,10 +302,14 @@ function cookieToken() { const m = document.cookie.match(/(?:^|; )shifts_me=([A-
 function storedToken() { let t = ''; try { t = localStorage.getItem(TOKEN_KEY) || ''; } catch {} return t || cookieToken(); }
 function saveToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch {} }
 // A personal edit link looks like  https://…/#me=<token>. The part after # never reaches the server logs.
-(function takeTokenFromLink() {
+function takeTokenFromLink() {
   const m = location.hash.match(/^#me=([A-Za-z0-9_-]{20,100})$/);
-  if (m) { saveToken(m[1]); history.replaceState(null, '', location.pathname + location.search); }
-})();
+  if (m) { saveToken(m[1]); history.replaceState(null, '', location.pathname + location.search); window.ARRIVED_BY_LINK = true; }
+  return !!m;
+}
+takeTokenFromLink();
+// A personal link opened in a tab that already has the site open only changes the #part.
+window.addEventListener('hashchange', () => { if (takeTokenFromLink()) { closeSheet(); setView('public'); } });
 const personalLink = (t) => `${location.origin}${location.pathname}#me=${t}`;
 
 // ---------- API ----------
@@ -357,6 +361,14 @@ async function loadPublic() {
   try { PUB = await api('GET', '/api/public'); }
   catch (e) { put($('#publicView'), h('div', { class: 'empty' }, e.message)); return; }
   document.title = PUB.title;
+  // A saved link that no longer works (deleted person, typo'd link): forget it, so the
+  // device can fall back to the cookie or to "Email me my link".
+  if (!PUB.me) { let t = ''; try { t = localStorage.getItem(TOKEN_KEY) || ''; } catch {} if (t) saveToken(''); }
+  if (window.ARRIVED_BY_LINK) {
+    window.ARRIVED_BY_LINK = false;
+    if (PUB.me) { window.scrollTo(0, 0); toast(`Welcome back, ${PUB.me.name.trim().split(/\s+/)[0]}!`); }
+    else toast('That link isn’t valid anymore. Use “Email me my link” at the bottom to get a new one.');
+  }
   try { renderPublic(); }
   catch (e) { console.error(e); put($('#publicView'), h('div', { class: 'empty' }, `Something went wrong showing this page: ${e.message}`)); }
 }
@@ -365,10 +377,39 @@ function renderPublic() {
   const d = PUB;
   const parts = [];
 
+  // "Hi, Ana": everything about this person, at the top, whenever the device knows who they are.
+  if (d.me) {
+    const lines = d.signups.map((m) => {
+      const mine = d.me.responses[m.id];
+      if (m.accepting && mine) {
+        const n = mine.availability.length;
+        return h('div', { class: 'panel cta' },
+          h('b', {}, `${m.label}: you’re signed up`),
+          h('div', { class: 'small muted', style: 'margin-top:4px' }, `You’re available for ${n} shift${n === 1 ? '' : 's'}, with interest in staffing ${maxPhrase(mine.max_shifts)} total. You can change this until signups close${m.deadline ? ` (${fmtDayLong(m.deadline)})` : ''}.`),
+          h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn primary', onclick: () => startSignup(m) }, 'See or change my answers')));
+      }
+      if (m.accepting) {
+        return h('div', { class: 'panel cta' },
+          h('b', {}, `${m.label} signups are open`),
+          h('div', { class: 'small muted', style: 'margin-top:4px' }, `You haven’t signed up for ${monthShort(m.ym)} yet.${m.deadline ? ` Sign up by ${fmtDayLong(m.deadline)}.` : ''}`),
+          h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn primary', onclick: () => startSignup(m) }, 'Sign up')));
+      }
+      if (mine) {
+        return h('div', { class: 'panel' }, h('b', {}, `${m.label}: thanks for signing up!`),
+          h('div', { class: 'small muted', style: 'margin-top:4px' }, `Signups are closed and organizers are building the schedule. ${PUB.email_enabled ? 'We’ll email you your shifts.' : 'It’ll appear on this page.'}`));
+      }
+      return null;
+    }).filter(Boolean);
+    parts.push(h('section', { class: 'narrow' },
+      h('h2', {}, `Hi, ${d.me.name.trim().split(/\s+/)[0]}`),
+      lines,
+      !lines.length && !d.me.shifts.length ? h('div', { class: 'panel small muted' }, 'You’re not signed up for anything right now. When signups for a new month open, they’ll appear here.') : null));
+  }
+
   // Your upcoming shifts
   if (d.me && d.me.shifts.length) {
     parts.push(h('section', { class: 'narrow' },
-      h('h2', {}, 'Your shifts'),
+      h('h2', { style: 'font-size:18px' }, 'Your upcoming shifts'),
       h('div', { class: 'days' }, d.me.shifts.map((s) => h('div', { class: 'day' },
         h('div', { class: 'day-head' }, fmtDayLong(s.date)),
         h('div', { class: 'shift-time' }, shiftTitle(s)),
@@ -389,7 +430,7 @@ function renderPublic() {
   }
 
   // Signups
-  const signupBlocks = d.signups.map((m) => renderSignupCard(m));
+  const signupBlocks = d.me ? [] : d.signups.map((m) => renderSignupCard(m));
   if (signupBlocks.length) parts.push(h('section', { class: 'narrow' }, h('h2', {}, 'Sign up to help'), signupBlocks));
 
   if (!d.published.length && !d.signups.length) {
