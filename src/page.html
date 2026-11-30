@@ -83,6 +83,10 @@
   .day.past { opacity: .55; }
   .day-head { font-weight: 700; margin-bottom: 4px; }
   .shift + .shift { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+  /* The viewer's own shifts */
+  .shift.mine { border: 2px solid var(--brand) !important; border-radius: 10px; padding: 8px 10px !important; background: color-mix(in srgb, var(--brand) 8%, transparent); }
+  .shift.mine + .shift, .shift + .shift.mine { margin-top: 10px; }
+  .youtag { display: inline-block; font-size: 11px; font-weight: 700; color: var(--brand-ink); background: var(--brand); border-radius: 999px; padding: 1px 8px; margin-bottom: 4px; }
   .shift-time { font-size: 14px; color: var(--muted); display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
   .shift-time .spacer { flex: 1; }
   .addcal { font-size: 13px; color: var(--brand); padding: 2px 4px; }
@@ -101,6 +105,8 @@
     .cell.has .num { color: var(--ink); }
     .cell .shift { border: 0; margin: 4px 0 0; padding: 4px 0 0; }
     .cell .shift + .shift { border-top: 1px dashed var(--line); }
+    .cell .shift.mine { padding: 4px 5px !important; margin-top: 6px; }
+    .cell .youtag { font-size: 10px; padding: 0 6px; }
     .cell .shift-time { font-size: 12px; margin: 0 0 2px; }
     .cell .person { font-size: 13px; gap: 5px; padding: 1px 0; }
     .cell .badge { width: 17px; height: 17px; font-size: 10px; border-radius: 4px; }
@@ -430,14 +436,18 @@ function renderPublic() {
     ));
   }
 
-  // Published months
-  if (d.published.length) {
-    for (const m of d.published) parts.push(renderPublishedMonth(m, d.today));
-  }
-
-  // Signups
+  // Signups (for people the device doesn't know; the "Hi" section covers everyone else).
+  // While signups are open, this goes above the calendars.
   const signupBlocks = d.me ? [] : d.signups.map((m) => renderSignupCard(m));
-  if (signupBlocks.length) parts.push(h('section', { class: 'narrow' }, h('h2', {}, 'Sign up to help'), signupBlocks));
+  const signupSection = signupBlocks.length ? h('section', { class: 'narrow' }, h('h2', {}, 'Sign up to help'), signupBlocks) : null;
+  const signupsOpen = d.signups.some((m) => m.accepting);
+  if (signupSection && signupsOpen) parts.push(signupSection);
+
+  // Published months
+  const myShiftIds = new Set(d.me ? d.me.shifts.filter((x) => !x.dropped).map((x) => x.shift_id) : []);
+  for (const m of d.published) parts.push(renderPublishedMonth(m, d.today, myShiftIds));
+
+  if (signupSection && !signupsOpen) parts.push(signupSection);
 
   if (!d.published.length && !d.signups.length) {
     parts.push(h('div', { class: 'empty narrow' }, h('b', { style: 'display:block;font-size:20px;color:var(--ink);margin-bottom:6px' }, 'Nothing scheduled yet'),
@@ -471,15 +481,16 @@ function renderPublic() {
 function personRow(p) {
   return h('div', { class: 'person' }, badge(p.role), h('span', {}, p.name), p.detail ? h('span', { class: 'detail' }, p.detail) : null);
 }
-function shiftBlock(s, { compact }) {
-  return h('div', { class: 'shift' },
+function shiftBlock(s, { compact, mine }) {
+  return h('div', { class: 'shift' + (mine ? ' mine' : '') },
+    mine ? h('div', { class: 'youtag' }, 'You’re on this shift') : null,
     h('div', { class: 'shift-time' }, h('span', {}, compact ? fmtRange(s) : shiftTitle(s)), h('span', { class: 'spacer' }),
       compact ? null : h('button', { class: 'addcal', onclick: () => addToCalendar(s) }, '+ Calendar')),
     compact && s.label ? h('div', { class: 'small muted', style: 'margin:-2px 0 2px' }, s.label) : null,
     s.people.length ? s.people.map(personRow) : h('div', { class: 'nobody' }, 'No one yet'));
 }
 
-function renderPublishedMonth(m, today) {
+function renderPublishedMonth(m, today, myShiftIds = new Set()) {
   const byDate = {};
   for (const s of m.shifts) (byDate[s.date] ||= []).push(s);
   const dates = Object.keys(byDate).sort();
@@ -487,7 +498,7 @@ function renderPublishedMonth(m, today) {
   // List (phones; also the fallback)
   const list = h('div', { class: 'days has-grid' }, dates.length ? dates.map((d) => h('div', { class: 'day' + (d < today ? ' past' : '') },
     h('div', { class: 'day-head' }, fmtDayLong(d)),
-    byDate[d].map((s) => shiftBlock(s, { compact: false })))) : h('div', { class: 'empty' }, 'No shifts this month.'));
+    byDate[d].map((s) => shiftBlock(s, { compact: false, mine: myShiftIds.has(s.id) })))) : h('div', { class: 'empty' }, 'No shifts this month.'));
 
   // Month grid (wide screens)
   const [y, mo] = m.ym.split('-').map(Number);
@@ -499,10 +510,10 @@ function renderPublishedMonth(m, today) {
     const ymd = `${m.ym}-${String(dd).padStart(2, '0')}`;
     const ss = byDate[ymd] || [];
     cells.push(h('div', { class: 'cell' + (ss.length ? ' has' : '') + (ymd === today ? ' today' : '') },
-      h('div', { class: 'num' }, dd), ss.map((s) => shiftBlock(s, { compact: true }))));
+      h('div', { class: 'num' }, dd), ss.map((s) => shiftBlock(s, { compact: true, mine: myShiftIds.has(s.id) }))));
   }
   const grid = h('div', { class: 'grid' }, cells);
-  return h('section', {}, h('h2', {}, m.label), list, grid);
+  return h('section', {}, h('h2', {}, `${m.label} Calendar`), list, grid);
 }
 
 function renderSignupCard(m) {
