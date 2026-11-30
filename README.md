@@ -23,8 +23,8 @@ The **Admin** button (top right) asks for a name and the shared admin password. 
 
 ## Calendar
 
-- `/calendar.ics` is a subscribable feed of every published shift. Calendar apps refresh subscriptions on their own schedule (Google can take several hours or more), so it can lag behind the page.
 - Each shift has **Add to calendar** (Google Calendar link or an .ics file). These are one-time copies and won't update.
+- `/calendar.ics` is a feed of every published shift. It's no longer linked from the page (the group already has a shared Google Calendar), but it still works if anyone wants to subscribe to it by address.
 
 ## One-time setup
 

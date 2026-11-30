@@ -378,8 +378,6 @@ function renderPublic() {
   // Published months
   if (d.published.length) {
     for (const m of d.published) parts.push(renderPublishedMonth(m, d.today));
-    parts.push(h('p', { class: 'small muted narrow', style: 'text-align:center;margin-top:14px' },
-      h('button', { class: 'btn link small', onclick: subscribeSheet }, 'Subscribe to this calendar'), ' to see the schedule in Google, Apple or Outlook calendar.'));
   }
 
   // Signups
@@ -491,21 +489,7 @@ function addToCalendar(s) {
     h('div', { style: 'display:grid;gap:8px' },
       h('a', { class: 'btn primary', style: 'text-align:center;text-decoration:none', href: g.toString(), target: '_blank', rel: 'noopener' }, 'Google Calendar'),
       h('a', { class: 'btn', style: 'text-align:center;text-decoration:none;color:var(--ink)', href: `/shift/${id}.ics` }, 'Apple / Outlook / other (.ics file)')),
-    h('p', { class: 'small muted' }, 'This adds a copy to your calendar. If the schedule changes later, the copy won’t update. To always see the latest, subscribe to the whole calendar instead.'),
-    h('button', { class: 'btn link small', onclick: subscribeSheet }, 'Subscribe to the whole calendar'));
-}
-function subscribeSheet() {
-  const https = `${location.origin}/calendar.ics`;
-  const webcal = https.replace(/^https?:/, 'webcal:');
-  const google = `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`;
-  const box = h('input', { value: https, readonly: true, onfocus: (e) => e.target.select() });
-  openSheet('Subscribe to the schedule',
-    h('p', { class: 'small muted' }, 'Every published shift shows up in your calendar and stays updated. Calendar apps check for changes every few hours, so very recent changes can take a while to appear.'),
-    h('div', { style: 'display:grid;gap:8px' },
-      h('a', { class: 'btn primary', style: 'text-align:center;text-decoration:none', href: google, target: '_blank', rel: 'noopener' }, 'Google Calendar'),
-      h('a', { class: 'btn', style: 'text-align:center;text-decoration:none;color:var(--ink)', href: webcal }, 'Apple Calendar / Outlook')),
-    h('label', { class: 'f' }, 'Or copy the calendar address:'),
-    h('div', { class: 'linkbox' }, box, h('button', { class: 'btn small', onclick: () => copy(https) }, 'Copy')));
+    h('p', { class: 'small muted' }, 'This adds a copy to your own calendar. If the schedule changes later, the copy won’t update, so check this page for the latest.'));
 }
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast('Copied'); }
