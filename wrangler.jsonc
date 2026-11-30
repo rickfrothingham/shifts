@@ -15,6 +15,10 @@
   "preview_urls": false,
   "observability": { "enabled": true },
 
+  // Don't delete variables added in the dashboard when deploying. (Secrets are always kept;
+  // this also protects plain variables, e.g. if ADMIN_PASSWORD is added as type "Text".)
+  "keep_vars": true,
+
   "vars": {
     // Decides what "today" is, for deadlines and which months are shown.
     "TIMEZONE": "America/New_York",
