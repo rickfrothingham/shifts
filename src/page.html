@@ -33,7 +33,11 @@
 
   header { position: sticky; top: 0; z-index: 10; background: var(--bg);
     padding: max(10px, env(safe-area-inset-top)) 14px 10px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 18px; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header { flex-wrap: wrap; row-gap: 8px; }
+  /* Long site name: wraps instead of being cut off; the buttons drop to their own row when there's no room. */
+  header h1 { font-size: 18px; line-height: 1.2; margin: 0; flex: 1 1 170px; min-width: 0; }
+  header .hctl { display: flex; gap: 8px; align-items: center; margin-left: auto; }
+  @media (max-width: 480px) { header h1 { font-size: 16px; } }
   .hbtn { padding: 7px 12px; background: var(--card); border: 1px solid var(--line); font-size: 14px; white-space: nowrap; }
   .hbtn.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
   .viewtoggle { display: flex; background: var(--panel); border-radius: 10px; padding: 3px; }
@@ -216,10 +220,12 @@
 <body>
 <header>
   <h1 id="title">{{SITE_TITLE}}</h1>
-  <div class="viewtoggle" id="viewToggle" hidden>
-    <button data-view="public">Schedule</button><button data-view="admin">Admin</button>
+  <div class="hctl">
+    <div class="viewtoggle" id="viewToggle" hidden>
+      <button data-view="public">Schedule</button><button data-view="admin">Admin</button>
+    </div>
+    <button class="hbtn" id="adminBtn">Admin</button>
   </div>
-  <button class="hbtn" id="adminBtn">Admin</button>
 </header>
 
 <main id="publicView"></main>

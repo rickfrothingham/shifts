@@ -23,7 +23,7 @@
     // Decides what "today" is, for deadlines and which months are shown.
     "TIMEZONE": "America/New_York",
     // Shown at the top of the page and in calendar events.
-    "SITE_TITLE": "futurehooman shifts",
+    "SITE_TITLE": "Future Hooman Open Hours and Shifts",
     // Cloudflare Turnstile (spam protection on the signup form). Leave empty to turn it off.
     // The matching secret key goes in the TURNSTILE_SECRET secret.
     "TURNSTILE_SITE_KEY": "",
