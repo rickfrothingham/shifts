@@ -592,7 +592,7 @@ function clientIp(c) { return c.req.header('cf-connecting-ip') || 'local'; }
 
 app.post('/api/admin/login', async (c) => {
   const db = c.env.DB;
-  if (!passwordReady(c)) return bad(c, `Admin login is turned off: the ADMIN_PASSWORD secret isn’t set (or is shorter than ${MIN_PASSWORD_LENGTH} characters).`, 503);
+  if (!passwordReady(c)) return bad(c, `Admin login is turned off: the ADMIN_PASSWORD secret isn’t set.`, 503);
   const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
   const ip = clientIp(c);
   const fromIp = await db.prepare('SELECT COUNT(*) AS n FROM login_failures WHERE ip = ? AND at > ?').bind(ip, since).first();
