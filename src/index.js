@@ -341,7 +341,7 @@ async function liveAssignments(db, shiftIds) {
   if (!shiftIds.length) return [];
   const q = `SELECT a.id, a.shift_id, a.volunteer_id, a.role, a.detail, a.dropout_at, a.dropout_note, a.assigned_by, v.name
              FROM assignments a JOIN volunteers v ON v.id = a.volunteer_id
-             WHERE a.removed_at IS NULL AND a.shift_id IN (${shiftIds.map(() => '?').join(',')})
+             WHERE a.removed_at IS NULL AND v.deleted_at IS NULL AND a.shift_id IN (${shiftIds.map(() => '?').join(',')})
              ORDER BY a.id`;
   return (await db.prepare(q).bind(...shiftIds).all()).results;
 }
@@ -897,7 +897,7 @@ async function notifyState(db, monthId) {
     `SELECT a.volunteer_id, a.role, a.detail, a.dropout_at, s.id AS shift_id, s.date, s.start_time, s.end_time, s.label,
             v.name, v.email
      FROM assignments a JOIN shifts s ON s.id = a.shift_id JOIN volunteers v ON v.id = a.volunteer_id
-     WHERE s.month_id = ? AND s.deleted_at IS NULL AND s.running = 1 AND a.removed_at IS NULL
+     WHERE s.month_id = ? AND s.deleted_at IS NULL AND s.running = 1 AND a.removed_at IS NULL AND v.deleted_at IS NULL
      ORDER BY s.date, s.start_time, s.id`
   ).bind(monthId).all()).results;
   const told = Object.fromEntries((await db.prepare('SELECT volunteer_id, summary FROM notified WHERE month_id = ?').bind(monthId).all()).results.map((r) => [r.volunteer_id, r.summary]));
@@ -1028,7 +1028,7 @@ app.get('/api/admin/months/:id', async (c) => {
   const responses = (await db.prepare(
     `SELECT r.id, r.volunteer_id, r.max_shifts, r.note, r.updated_at, v.name, v.phone, v.email
      FROM responses r JOIN volunteers v ON v.id = r.volunteer_id
-     WHERE r.month_id = ? AND r.deleted_at IS NULL ORDER BY v.name COLLATE NOCASE`
+     WHERE r.month_id = ? AND r.deleted_at IS NULL AND v.deleted_at IS NULL ORDER BY v.name COLLATE NOCASE`
   ).bind(m.id).all()).results;
   const avail = responses.length ? (await db.prepare(
     `SELECT response_id, shift_id, role, detail FROM availability WHERE deleted_at IS NULL
@@ -1225,6 +1225,100 @@ app.post('/api/admin/volunteers', async (c) => {
   const r = await db.prepare('INSERT INTO volunteers (name, phone, email, added_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id')
     .bind(name, str(b.phone, 40), str(b.email, 120), c.get('admin'), t, t).first();
   return c.json({ id: r.id });
+});
+
+// ---------- Admin: editing what people submitted ----------
+
+async function getVolunteer(db, id) {
+  return db.prepare('SELECT * FROM volunteers WHERE id = ? AND deleted_at IS NULL').bind(id).first();
+}
+
+// Contact details.
+app.patch('/api/admin/volunteers/:id', async (c) => {
+  const db = c.env.DB;
+  const v = await getVolunteer(db, parseInt(c.req.param('id'), 10));
+  if (!v) return bad(c, 'Person not found.', 404);
+  const b = await c.req.json().catch(() => ({}));
+  const name = str(b.name, 80), email = str(b.email, 120), phone = str(b.phone, 40);
+  if (!name) return bad(c, 'Enter a name.');
+  if (email && !validEmail(email)) return bad(c, 'That email address doesn’t look right.');
+  const changed = [['name', v.name, name], ['email', v.email, email], ['phone', v.phone, phone]].filter(([, a, z]) => a !== z).map(([k]) => k);
+  if (!changed.length) return c.json({ ok: true });
+  await db.batch([
+    db.prepare('UPDATE volunteers SET name = ?, email = ?, phone = ?, updated_at = ? WHERE id = ?').bind(name, email, phone, now(), v.id),
+    logStmt(db, parseInt(b.month_id, 10) || null, c.get('admin'), `Edited ${v.name}’s ${changed.join(', ')}${v.name !== name ? ` (now “${name}”)` : ''}`),
+  ]);
+  return c.json({ ok: true });
+});
+
+// Someone's answers for one month (replaces them). No email is sent for admin edits.
+app.put('/api/admin/months/:mid/responses/:vid', async (c) => {
+  const db = c.env.DB;
+  const m = await getMonth(db, parseInt(c.req.param('mid'), 10));
+  const v = await getVolunteer(db, parseInt(c.req.param('vid'), 10));
+  if (!m || !v) return bad(c, 'Not found.', 404);
+  const b = await c.req.json().catch(() => ({}));
+  const maxShifts = MAX_CHOICES.includes(String(b.max_shifts)) ? String(b.max_shifts) : null;
+  const valid = new Set((await shiftsOf(db, [m.id])).map((s) => s.id));
+  const picks = [];
+  for (const p of Array.isArray(b.availability) ? b.availability : []) {
+    const sid = parseInt(p.shift_id, 10);
+    if (!valid.has(sid) || !ROLES.includes(p.role) || picks.some((x) => x.shift_id === sid)) continue;
+    picks.push({ shift_id: sid, role: p.role, detail: p.role === 'partial' ? str(p.detail, 120) : '' });
+  }
+  if (picks.length && !maxShifts) return bad(c, 'Choose how many shifts they’d like.');
+  const t = now();
+  const existing = await db.prepare('SELECT id FROM responses WHERE month_id = ? AND volunteer_id = ? AND deleted_at IS NULL').bind(m.id, v.id).first();
+  const stmts = [];
+  if (existing) stmts.push(db.prepare('UPDATE availability SET deleted_at = ? WHERE response_id = ? AND deleted_at IS NULL').bind(t, existing.id));
+  if (!picks.length) {
+    if (existing) stmts.push(db.prepare('UPDATE responses SET deleted_at = ?, updated_at = ? WHERE id = ?').bind(t, t, existing.id));
+  } else {
+    let rid = existing && existing.id;
+    if (rid) stmts.push(db.prepare('UPDATE responses SET max_shifts = ?, note = ?, updated_at = ? WHERE id = ?').bind(maxShifts, str(b.note, 500), t, rid));
+    else rid = (await db.prepare('INSERT INTO responses (month_id, volunteer_id, max_shifts, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id')
+      .bind(m.id, v.id, maxShifts, str(b.note, 500), t, t).first()).id;
+    for (const p of picks) stmts.push(db.prepare('INSERT INTO availability (response_id, shift_id, role, detail, created_at) VALUES (?, ?, ?, ?, ?)').bind(rid, p.shift_id, p.role, p.detail, t));
+  }
+  stmts.push(logStmt(db, m.id, c.get('admin'), `Edited ${v.name}’s answers (${picks.length} shift${picks.length === 1 ? '' : 's'}${maxShifts ? `, wants ${maxShifts}` : ''})`));
+  await db.batch(stmts);
+  return c.json({ ok: true });
+});
+
+// Remove someone from one month: their answers and any shifts they're on that month.
+app.delete('/api/admin/months/:mid/responses/:vid', async (c) => {
+  const db = c.env.DB;
+  const m = await getMonth(db, parseInt(c.req.param('mid'), 10));
+  const v = await getVolunteer(db, parseInt(c.req.param('vid'), 10));
+  if (!m || !v) return bad(c, 'Not found.', 404);
+  const t = now(), by = c.get('admin');
+  await db.batch([
+    db.prepare(`UPDATE availability SET deleted_at = ? WHERE deleted_at IS NULL AND response_id IN
+      (SELECT id FROM responses WHERE month_id = ? AND volunteer_id = ? AND deleted_at IS NULL)`).bind(t, m.id, v.id),
+    db.prepare('UPDATE responses SET deleted_at = ?, updated_at = ? WHERE month_id = ? AND volunteer_id = ? AND deleted_at IS NULL').bind(t, t, m.id, v.id),
+    db.prepare(`UPDATE assignments SET removed_at = ?, removed_by = ? WHERE volunteer_id = ? AND removed_at IS NULL
+      AND shift_id IN (SELECT id FROM shifts WHERE month_id = ?)`).bind(t, by, v.id, m.id),
+    logStmt(db, m.id, by, `Removed ${v.name} from ${monthLabel(m.ym)}`),
+  ]);
+  return c.json({ ok: true });
+});
+
+// Delete someone entirely. Hidden everywhere (including past schedules), taken off upcoming
+// shifts and open signups, and their personal links stop working. Nothing is erased.
+app.delete('/api/admin/volunteers/:id', async (c) => {
+  const db = c.env.DB;
+  const v = await getVolunteer(db, parseInt(c.req.param('id'), 10));
+  if (!v) return bad(c, 'Person not found.', 404);
+  const t = now(), by = c.get('admin'), today = todayIn(tz(c));
+  await db.batch([
+    db.prepare('UPDATE volunteers SET deleted_at = ?, updated_at = ? WHERE id = ?').bind(t, t, v.id),
+    db.prepare(`UPDATE assignments SET removed_at = ?, removed_by = ? WHERE volunteer_id = ? AND removed_at IS NULL
+      AND shift_id IN (SELECT id FROM shifts WHERE date >= ?)`).bind(t, by, v.id, today),
+    db.prepare(`UPDATE responses SET deleted_at = ?, updated_at = ? WHERE volunteer_id = ? AND deleted_at IS NULL
+      AND month_id IN (SELECT id FROM months WHERE status IN ('draft','open','scheduling'))`).bind(t, t, v.id),
+    logStmt(db, parseInt(c.req.query('month') || '', 10) || null, by, `Deleted ${v.name} (and took them off upcoming shifts)`),
+  ]);
+  return c.json({ ok: true });
 });
 
 // ---------- Fallbacks ----------

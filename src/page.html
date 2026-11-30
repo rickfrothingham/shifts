@@ -1273,7 +1273,8 @@ function peopleTable(d) {
     const n = counts[p.volunteer_id] || 0;
     const unplaced = p.responded && n === 0;
     return h('tr', { class: unplaced ? 'unplaced' : '' },
-      h('td', {}, h('b', {}, p.name), h('div', { class: 'small muted' }, `shows as “${p.public_name}”`)),
+      h('td', {}, h('b', {}, p.name), h('div', { class: 'small muted' }, `shows as “${p.public_name}”`),
+        h('button', { class: 'btn small', style: 'margin-top:6px', onclick: () => editPersonSheet(d, p) }, 'Edit')),
       h('td', {}, p.phone ? h('div', {}, h('a', { href: 'tel:' + p.phone }, p.phone)) : null, p.email ? h('div', {}, h('a', { href: 'mailto:' + p.email }, p.email)) : null),
       h('td', {}, p.max_shifts || '–'),
       h('td', {}, p.responded ? availCount[p.volunteer_id] || 0 : '–'),
@@ -1286,6 +1287,75 @@ function peopleTable(d) {
       h('thead', {}, h('tr', {}, ['Name', 'Contact', 'Wants', 'Could do', 'Assigned', 'Note'].map((t) => h('th', {}, t)))),
       h('tbody', {}, rows))),
     h('p', { class: 'small muted' }, 'A bar on the left means they signed up but aren’t on any shift yet.'));
+}
+
+// ---------- editing a person ----------
+function editPersonSheet(d, p) {
+  const m = d.month;
+  const name = h('input', { value: p.name, maxlength: 80 });
+  const email = h('input', { value: p.email || '', type: 'email', maxlength: 120 });
+  const phone = h('input', { value: p.phone || '', type: 'tel', maxlength: 40 });
+  const mine = Object.fromEntries(d.availability.filter((a) => a.volunteer_id === p.volunteer_id).map((a) => [a.shift_id, a]));
+  const max = h('select', {}, h('option', { value: '' }, '–'), ['1', '2', '3+'].map((v) => h('option', { value: v, selected: p.max_shifts === v }, v)));
+  const note = h('textarea', { maxlength: 500 }, p.note || '');
+  const rows = d.shifts.map((s) => {
+    const a = mine[s.id];
+    const role = h('select', { style: 'width:auto' }, h('option', { value: '' }, 'Can’t make it'),
+      ROLES.map((r) => h('option', { value: r, selected: a && a.role === r }, ROLE[r].name)));
+    const detail = h('input', { value: a ? a.detail : '', placeholder: 'Which part?', maxlength: 120, hidden: !(a && a.role === 'partial'), style: 'margin-top:6px' });
+    role.addEventListener('change', () => { detail.hidden = role.value !== 'partial'; });
+    return { s, role, detail, el: h('div', { class: 'shiftrow', style: 'flex-wrap:wrap' },
+      h('div', { class: 'what' }, h('b', {}, fmtDay(s.date)), ' ', h('span', { class: 'muted small' }, shiftTitle(s))), role, h('div', { style: 'width:100%' }, detail)) };
+  });
+  const initialAnswers = JSON.stringify(answersOf());
+  function answersOf() {
+    return { max_shifts: max.value, note: note.value, availability: rows.filter((r) => r.role.value).map((r) => ({ shift_id: r.s.id, role: r.role.value, detail: r.role.value === 'partial' ? r.detail.value.trim() : '' })) };
+  }
+  const err = h('div', { class: 'err' });
+  const save = async (e) => {
+    err.textContent = ''; e.target.disabled = true;
+    try {
+      if (name.value.trim() !== p.name || email.value.trim() !== (p.email || '') || phone.value.trim() !== (p.phone || '')) {
+        await api('PATCH', `/api/admin/volunteers/${p.volunteer_id}`, { name: name.value, email: email.value, phone: phone.value, month_id: m.id });
+      }
+      const ans = answersOf();
+      if (JSON.stringify(ans) !== initialAnswers) {
+        if (ans.availability.some((x) => x.role === 'partial' && !x.detail)) throw new Error('Say which part for partial shifts.');
+        await api('PUT', `/api/admin/months/${m.id}/responses/${p.volunteer_id}`, ans);
+      }
+      closeSheet(); toast('Saved'); loadAdmin();
+    } catch (x) { err.textContent = x.message; e.target.disabled = false; }
+  };
+  const onShifts = d.assignments.filter((a) => a.volunteer_id === p.volunteer_id).length;
+  const confirmThen = (title, lines, label, fn) => openSheet(title, ...lines.map((t) => h('p', {}, t)),
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => editPersonSheet(d, p) }, 'Back'),
+      h('button', { class: 'btn primary', style: 'background:var(--warn)', onclick: async () => {
+        try { await fn(); closeSheet(); toast('Done'); loadAdmin(); } catch (x) { toast(x.message); }
+      } }, label)));
+  openSheet(`Edit ${p.name}`,
+    h('h3', {}, 'Contact'),
+    h('label', { class: 'f' }, 'Name'), name,
+    h('label', { class: 'f' }, 'Email'), email,
+    h('label', { class: 'f' }, 'Phone'), phone,
+    d.shifts.length ? [
+      h('h3', {}, `${m.label} answers`),
+      h('div', {}, rows.map((r) => r.el)),
+      h('label', { class: 'f' }, 'How many shifts they’d like'), max,
+      h('label', { class: 'f' }, 'Note'), note] : null,
+    h('p', { class: 'small muted' }, 'Saving doesn’t email them. Their shift assignments don’t change here; use the shift cards for that.'),
+    err,
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Cancel'), h('button', { class: 'btn primary', onclick: save }, 'Save')),
+    h('h3', {}, 'Remove'),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn small danger', onclick: () => confirmThen(`Remove ${p.name} from ${m.label}?`,
+        [`Their ${m.label} answers are cleared${onShifts ? ` and they’re taken off ${onShifts} shift${onShifts === 1 ? '' : 's'} this month` : ''}. Other months aren’t affected.`,
+         'They won’t be emailed. They can still sign up again while signups are open.'],
+        'Remove', () => api('DELETE', `/api/admin/months/${m.id}/responses/${p.volunteer_id}`)) }, `Remove from ${monthShort(m.ym)}…`),
+      h('button', { class: 'btn small danger', onclick: () => confirmThen(`Delete ${p.name}?`,
+        ['They disappear from the admin pages and every schedule, including past ones, and are taken off all upcoming shifts and current signups.',
+         'Their personal links stop working. They won’t be emailed. If they sign up again later, they’ll start fresh.',
+         '(Nothing is erased from the database, so this can be undone by hand if needed.)'],
+        'Delete', () => api('DELETE', `/api/admin/volunteers/${p.volunteer_id}?month=${m.id}`)) }, `Delete ${p.name}…`)));
 }
 
 // ---------- start ----------
