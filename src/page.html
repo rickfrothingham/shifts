@@ -105,7 +105,10 @@
     .cell.has .num { color: var(--ink); }
     .cell .shift { border: 0; margin: 4px 0 0; padding: 4px 0 0; }
     .cell .shift + .shift { border-top: 1px dashed var(--line); }
-    .cell .shift.mine { padding: 4px 5px !important; margin-top: 6px; }
+    /* On the month grid the whole day square is highlighted; the tag still marks which shift. */
+    .cell .shift.mine { border: 0 !important; border-radius: 0; background: none; padding: 4px 0 0 !important; margin-top: 4px; }
+    .cell .shift.mine + .shift, .cell .shift + .shift.mine { border-top: 1px dashed var(--line) !important; }
+    .cell.mine { box-shadow: inset 0 0 0 2px var(--brand); background: color-mix(in srgb, var(--brand) 8%, var(--card)); }
     .cell .youtag { font-size: 10px; padding: 0 6px; }
     .cell .shift-time { font-size: 12px; margin: 0 0 2px; }
     .cell .person { font-size: 13px; gap: 5px; padding: 1px 0; }
@@ -509,7 +512,7 @@ function renderPublishedMonth(m, today, myShiftIds = new Set()) {
   for (let dd = 1; dd <= daysIn; dd++) {
     const ymd = `${m.ym}-${String(dd).padStart(2, '0')}`;
     const ss = byDate[ymd] || [];
-    cells.push(h('div', { class: 'cell' + (ss.length ? ' has' : '') + (ymd === today ? ' today' : '') },
+    cells.push(h('div', { class: 'cell' + (ss.length ? ' has' : '') + (ymd === today ? ' today' : '') + (ss.some((s) => myShiftIds.has(s.id)) ? ' mine' : '') },
       h('div', { class: 'num' }, dd), ss.map((s) => shiftBlock(s, { compact: true, mine: myShiftIds.has(s.id) }))));
   }
   const grid = h('div', { class: 'grid' }, cells);
