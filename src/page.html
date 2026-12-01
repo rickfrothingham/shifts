@@ -730,7 +730,7 @@ function renderWizard() {
   if (W.step === 1) {
     const name = h('input', { value: W.name, autocomplete: 'name', maxlength: 80, oninput: (e) => (W.name = e.target.value) });
     const email = h('input', { value: W.email, type: 'email', autocomplete: 'email', maxlength: 120, oninput: (e) => (W.email = e.target.value) });
-    wizardFrame(`${W.month.label} signup`, 1,
+    wizardFrame(`${W.month.label} Availability`, 1,
       h('div', {},
         h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 1 of 4: about you'),
         h('label', { class: 'f' }, 'Your name'), name,
@@ -784,7 +784,7 @@ function renderWizard() {
       for (const s of W.month.shifts) if (!W.picks[s.id]) W.cant.add(s.id);
       W.step = 3; renderWizard();
     } }, 'Next: max shifts →');
-    wizardFrame(`${W.month.label} signup`, 2, renderPicker(err), h('div', { class: 'actions' }, W.editing ? null : back(1), nextBtn));
+    wizardFrame(`${W.month.label} Availability`, 2, renderPicker(err), h('div', { class: 'actions' }, W.editing ? null : back(1), nextBtn));
     return;
   }
 
@@ -793,7 +793,7 @@ function renderWizard() {
     if (!n && W.editing) { W.step = 4; renderWizard(); return; } // withdrawing: skip
     const choice = h('div', { class: 'bigchoice' }, ['1', '2', '3+'].map((v) => h('button', { class: W.max === v ? 'on' : '', onclick: () => { W.max = v; renderWizard(); } }, v)));
     const note = h('textarea', { placeholder: 'Optional: anything admins should know? (e.g. “Prefer evenings”, “Happy to lead if needed”)', maxlength: 500, oninput: (e) => (W.note = e.target.value) }, W.note);
-    wizardFrame(`${W.month.label} signup`, 3,
+    wizardFrame(`${W.month.label} Availability`, 3,
       h('div', {},
         h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 3 of 4'),
         h('h2', { style: 'font-size:19px;margin:8px 0 0' }, `How many shifts would you like in ${monthShort(W.month.ym)}?`),
@@ -815,7 +815,7 @@ function renderWizard() {
       if (msg) { err.textContent = msg; phone.focus(); return; }
       submitSignup(submit, err);
     } }, picks.length ? 'Submit Availability' : 'Withdraw from this month');
-    wizardFrame(`${W.month.label} signup`, 4,
+    wizardFrame(`${W.month.label} Availability`, 4,
       h('div', {},
         h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 4 of 4: check and submit'),
         h('div', { class: 'panel', style: 'background:var(--bg);margin-top:10px' },
