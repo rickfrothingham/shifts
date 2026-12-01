@@ -216,6 +216,15 @@
   .opt .badge { width: 16px; height: 16px; border-radius: 4px; }
   .opt.on.lead { background: var(--lead-bg); border-color: var(--lead); }
   .opt.on.full { background: var(--full-bg); border-color: var(--full); }
+  .opt.on.partial { background: var(--partial-bg); border-color: var(--partial); }
+  .opt.on.shadow { background: var(--shadow-bg); border-color: var(--shadow); }
+  .review h3 { font-size: 15px; margin: 16px 0 6px; }
+  .review .sec { border-left: 4px solid; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; background: var(--panel); }
+  .review .sec.high { border-color: var(--warn); } .review .sec.high h3 { color: var(--warn); }
+  .review .sec.med { border-color: var(--soon); } .review .sec.med h3 { color: var(--soon); }
+  .review .sec.ok { border-color: var(--ok); color: var(--ok); font-weight: 600; }
+  .review .issue { margin: 8px 0; } .review .issue b { display: block; font-size: 14px; }
+  .review .issue ul { margin: 2px 0 0; padding-left: 18px; font-size: 13px; }
   .cand .nm { flex: 1; min-width: 0; }
   .cand .nm small { display: block; color: var(--muted); font-size: 12px; }
   .cand .cnt { font-size: 12px; color: var(--muted); white-space: nowrap; }
@@ -1133,16 +1142,11 @@ function stageActions(d) {
         h('button', { class: 'btn link small', onclick: () => setStatus('draft') }, '← Back to draft'),
         h('button', { class: 'btn primary', onclick: () => confirmSheet('Close signups?', 'The form will close and you can finish the schedule. You can reopen it later.', 'Close signups', () => setStatus('scheduling')) }, 'Close signups →')));
   } else if (m.status === 'scheduling') {
-    const noLead = running.filter((s) => !d.assignments.some((a) => a.shift_id === s.id && a.role === 'lead' && !a.dropped));
     put(bar,
       h('span', { class: 'small muted' }, 'Tick people on each card (one Lead per shift). Untick “Running” on days you won’t do. Nothing is public until you publish.'),
       h('div', { class: 'row', style: 'width:100%' }, h('span', { class: 'spacer' }),
         h('button', { class: 'btn link small', onclick: () => setStatus(d.people.some((p) => p.responded) ? 'open' : 'draft') }, d.people.some((p) => p.responded) ? '← Reopen signups' : '← Back to draft'),
-        h('button', { class: 'btn primary', disabled: !running.length, onclick: () => confirmSheet('Publish the schedule?',
-          [`${running.length} shift${running.length === 1 ? '' : 's'} will appear on the public page, with first names and last initials.`,
-           d.email.enabled ? 'Everyone on a shift gets an email listing their shifts, with a link to say if they can’t make it.' : null,
-           noLead.length ? `Heads up: ${noLead.length} shift${noLead.length === 1 ? ' has' : 's have'} no lead yet (${noLead.map((s) => fmtDay(s.date)).join(', ')}).` : null].filter(Boolean),
-          'Publish', () => setStatus('published')) }, 'Publish →')));
+        h('button', { class: 'btn primary', disabled: !running.length, onclick: () => reviewSheet(d, () => setStatus('published')) }, 'Review and Publish →')));
   } else {
     const drops = d.assignments.filter((a) => a.dropped).length;
     put(bar,
@@ -1153,6 +1157,79 @@ function stageActions(d) {
         h('button', { class: 'btn link small', onclick: () => confirmSheet('Unpublish?', 'The schedule will disappear from the public page and calendar feed until you publish again.', 'Unpublish', () => setStatus('scheduling')) }, 'Unpublish')));
   }
   return bar;
+}
+
+// ---------- review before publishing ----------
+// Checks the schedule for likely problems. Only running shifts and people still on them count.
+function scheduleIssues(d) {
+  const running = d.shifts.filter((s) => s.running);
+  const shiftById = Object.fromEntries(running.map((s) => [s.id, s]));
+  const people = Object.fromEntries(d.people.map((p) => [p.volunteer_id, p]));
+  const name = (vid) => people[vid]?.name || 'Someone';
+  const when = (s) => `${fmtDay(s.date)}, ${shiftTitle(s)}`;
+  const on = d.assignments.filter((a) => shiftById[a.shift_id] && !a.dropped);
+  const byPerson = {};
+  for (const a of on) (byPerson[a.volunteer_id] ||= []).push(shiftById[a.shift_id]);
+  const weekOf = (ymd) => { const t = dateObj(ymd); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return `${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`; };
+  const high = [], med = [];
+  const add = (list, title, items) => { if (items.length) list.push({ title, items }); };
+
+  // High
+  add(high, 'Assigned more shifts than they asked for', Object.entries(byPerson)
+    .filter(([vid, ss]) => people[vid]?.max != null && ss.length > people[vid].max)
+    .map(([vid, ss]) => `${name(vid)}: ${ss.length} shifts, asked for ${people[vid].max_shifts} or fewer`));
+  const thin = [], noLead = [];
+  for (const s of running) {
+    const here = on.filter((a) => a.shift_id === s.id);
+    const working = here.filter((a) => a.role !== 'shadow').length;
+    if (working <= 1) thin.push(`${when(s)}: ${working === 0 ? 'nobody' : 'only 1 person'}${here.length > working ? ' (plus shadowing)' : ''}`);
+    if (here.length && !here.some((a) => a.role === 'lead')) noLead.push(when(s));
+  }
+  add(high, 'Shifts with 0 or 1 people (not counting shadowing)', thin);
+  add(high, 'Shifts with no Shift Lead', noLead);
+  const sameDay = [];
+  for (const [vid, ss] of Object.entries(byPerson)) {
+    const days = {};
+    for (const s of ss) (days[s.date] ||= []).push(s);
+    for (const [date, list] of Object.entries(days)) if (list.length > 1) sameDay.push(`${name(vid)}: ${list.length} shifts on ${fmtDay(date)}`);
+  }
+  add(high, 'Same person on two shifts the same day', sameDay);
+  add(high, 'Still on a shift after saying they can’t make it', d.assignments.filter((a) => shiftById[a.shift_id] && a.dropped)
+    .map((a) => `${name(a.volunteer_id)}: ${when(shiftById[a.shift_id])}`));
+
+  // Medium
+  add(med, 'Shifts with only 2 people (not counting shadowing)', running
+    .filter((s) => on.filter((a) => a.shift_id === s.id && a.role !== 'shadow').length === 2).map(when));
+  const sats = [], weeks = [];
+  for (const [vid, ss] of Object.entries(byPerson)) {
+    const satDays = [...new Set(ss.filter((s) => dateObj(s.date).getDay() === 6).map((s) => s.date))].sort();
+    if (satDays.length > 1) sats.push(`${name(vid)}: ${satDays.map(fmtDay).join(', ')}`);
+    const wk = {};
+    for (const s of ss) (wk[weekOf(s.date)] ||= new Set()).add(s.date);
+    for (const days of Object.values(wk)) if (days.size > 1) weeks.push(`${name(vid)}: ${[...days].sort().map(fmtDay).join(', ')}`);
+  }
+  add(med, 'Same person on more than one Saturday this month', sats);
+  add(med, 'Same person on more than one day in the same week (Mon–Sun)', weeks);
+  return { high, med };
+}
+
+function reviewSheet(d, publish) {
+  const running = d.shifts.filter((s) => s.running);
+  const { high, med } = scheduleIssues(d);
+  const count = (list) => list.reduce((n, x) => n + x.items.length, 0);
+  const section = (cls, label, list) => list.length ? h('div', { class: `sec ${cls}` }, h('h3', {}, label),
+    list.map((x) => h('div', { class: 'issue' }, h('b', {}, x.title), h('ul', {}, x.items.map((t) => h('li', {}, t)))))) : null;
+  const n = count(high) + count(med);
+  openSheet('Review before publishing',
+    h('div', { class: 'review' },
+      n ? h('p', { class: 'small' }, 'Things to look at before this goes out. You can still publish with them.') : null,
+      section('high', `High priority (${count(high)})`, high),
+      section('med', `Worth a look (${count(med)})`, med),
+      n ? null : h('div', { class: 'sec ok' }, '✓ No problems found.'),
+      h('p', { class: 'small muted' }, `${running.length} shift${running.length === 1 ? '' : 's'} will appear on the public page, with first names and last initials.` +
+        (d.email.enabled ? ' Everyone on a shift gets an email listing their shifts, with a link to say if they can’t make it.' : ''))),
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, n ? 'Go back and fix' : 'Cancel'),
+      h('button', { class: 'btn primary', onclick: () => { closeSheet(); publish(); } }, n ? 'Publish anyway' : 'Publish')));
 }
 
 const KIND_TEXT = { new: 'not emailed yet', changed: 'their shift or who’s on it changed', removed: 'taken off all shifts' };
@@ -1329,6 +1406,7 @@ function cardsView(d) {
   }));
 }
 
+const OPT_LABEL = { lead: 'Lead', full: 'Full', partial: 'Partial', shadow: 'Shadow' };
 function candRow(d, s, r, p, count, lead) {
   if (!p) return null;
   const on = !!r.asg;
@@ -1358,11 +1436,15 @@ function candRow(d, s, r, p, count, lead) {
       badge(shownRole), nameCell, h('span', { class: 'cnt' }, cnt),
       h('span', { class: 'opts' },
         h('button', { class: 'opt lead' + (on && r.asg.role === 'lead' ? ' on' : ''), disabled: !!leadIsOther && !(on && r.asg.role === 'lead'),
-          title: leadIsOther ? `${d.people.find((x) => x.volunteer_id === lead.volunteer_id)?.name || 'Someone'} is already the lead` : 'Assign as Shift Lead', onclick: () => assignAs('lead') }, badge('lead'), 'Lead'),
-        h('button', { class: 'opt full' + (on && r.asg.role === 'full' ? ' on' : ''), title: 'Assign as Full shift', onclick: () => assignAs('full') }, badge('full'), 'Full')));
+          title: leadIsOther ? `${d.people.find((x) => x.volunteer_id === lead.volunteer_id)?.name || 'Someone'} is already the lead` : 'Assign as Shift Lead', onclick: () => assignAs('lead') }, badge('lead'), OPT_LABEL.lead),
+        h('button', { class: 'opt full' + (on && r.asg.role === 'full' ? ' on' : ''), title: 'Assign as Full shift', onclick: () => assignAs('full') }, badge('full'), OPT_LABEL.full)));
   } else {
-    row = h('button', { class: cls, title, onclick: () => (on ? unassign() : assignAs(r.offered)) },
-      badge(shownRole), nameCell, h('span', { class: 'cnt' }, cnt), h('span', { class: 'tick' }, '✓'));
+    // Everyone else: one button showing the role they offered, so every row looks the same.
+    const role = on ? r.asg.role : r.offered;
+    row = h('div', { class: cls, title },
+      badge(shownRole), nameCell, h('span', { class: 'cnt' }, cnt),
+      h('span', { class: 'opts' },
+        h('button', { class: `opt ${role}` + (on ? ' on' : ''), title: on ? 'Take off this shift' : `Assign as ${ROLE[role].name}`, onclick: () => (on ? unassign() : assignAs(role)) }, badge(role), OPT_LABEL[role])));
   }
   if (!dropped) return row;
   return h('div', {}, row, h('div', { class: 'dropnote' },
