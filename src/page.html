@@ -294,10 +294,10 @@ const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k
 
 const ROLES = ['lead', 'full', 'partial', 'shadow'];
 const ROLE = {
-  lead:    { icon: 'star',  name: 'Shift Lead',    desc: 'Responsible for setting up and shutting down.' },
-  full:    { icon: 'check', name: 'Full shift',    desc: 'There for the whole shift.' },
-  partial: { icon: 'check', name: 'Partial shift', desc: 'There for part of it (say which part).' },
-  shadow:  { icon: 'eye',   name: 'Shadowing',     desc: 'There to watch and learn. Not responsible for anything.' },
+  lead:    { icon: 'star',  name: 'Shift Lead',    desc: 'Responsible for set up, shut down, and coordinating with others on the shift.' },
+  full:    { icon: 'check', name: 'Full shift',    desc: 'There to support the whole shift.' },
+  partial: { icon: 'check', name: 'Partial shift', desc: 'There for part of the shift (say which part).' },
+  shadow:  { icon: 'eye',   name: 'Shadowing',     desc: 'There to watch and learn, not responsible for anything!' },
 };
 // Same wording as the "your shifts" email (server: roleDuty).
 function ROLE_DUTY(role, detail) {
@@ -495,9 +495,10 @@ function renderPublic() {
     h('div', { class: 'panel small' },
       h('ol', { style: 'margin:0;padding-left:20px;line-height:1.6' },
         h('li', {}, 'Each month, Admins post the potential Exhibit Open Hour shifts for next month here.'),
-        h('li', {}, 'You mark the ones you ', h('i', {}, 'could'), ' do, in whatever role suits you, and the max number you’d like to cover.'),
-        h('li', {}, 'Admins build the schedule. You can see all shifts here, and yours in your email.')),
-      h('div', { class: 'legend', style: 'margin-top:14px' }, ROLES.map((r) => h('div', {}, badge(r), h('span', {}, h('b', {}, ROLE[r].name), ROLE[r].desc)))))
+        h('li', {}, 'You mark the ones you ', h('i', {}, 'could'), ' do, which roles you prefer, and the max number you’d like to cover.'),
+        h('li', {}, 'Admins publish the schedule. You can see a calendar of all shifts here, and yours in your email.')),
+      h('div', { class: 'day-head', style: 'margin-top:16px' }, 'Roles'),
+      h('div', { class: 'legend', style: 'margin-top:8px' }, ROLES.map((r) => h('div', {}, badge(r), h('span', {}, h('b', {}, ROLE[r].name), ROLE[r].desc)))))
   ));
 
   if (d.me) {
