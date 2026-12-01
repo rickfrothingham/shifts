@@ -496,8 +496,8 @@ function renderPublic() {
     h('div', { class: 'panel small' },
       h('ol', { style: 'margin:0;padding-left:20px;line-height:1.6' },
         h('li', {}, 'Each month, Admins post the potential Exhibit Open Hour shifts for next month here.'),
-        h('li', {}, 'You mark the ones you ', h('i', {}, 'could'), ' do, which roles you prefer, and the max number you’d like to cover.'),
-        h('li', {}, 'Admins publish the schedule. You can see a calendar of all shifts here, and yours in your email.')),
+        h('li', {}, 'You select the shifts and roles you ', h('i', {}, 'could'), ' do, and the max number you’d like to cover.'),
+        h('li', {}, 'Admins publish the schedule of all shifts here, and yours to your email.')),
       h('div', { class: 'day-head', style: 'margin-top:16px' }, 'Roles'),
       h('div', { class: 'legend', style: 'margin-top:8px' }, ROLES.map((r) => h('div', {}, badge(r), h('span', {}, h('b', {}, ROLE[r].name), ROLE[r].desc)))))
   ));
