@@ -938,9 +938,7 @@ function renderPicker(err) {
   return h('div', {},
     h('div', { class: 'row small', style: 'margin:2px 0 0;gap:4px 10px' },
       h('p', { class: 'steplabel', style: 'width:100%' }, 'When can you help?'),
-      h('span', { class: 'muted' }, 'Tap each highlighted day and pick how you could help.'),
-      h('details', {}, h('summary', { style: 'padding:0' }, 'What do the roles mean?'),
-        h('div', { class: 'legend', style: 'margin:6px 0 4px' }, ROLES.map((r) => h('div', {}, badge(r), h('span', {}, h('b', {}, ROLE[r].name), ROLE[r].desc)))))),
+      h('span', { class: 'muted' }, 'Tap each highlighted day and pick how you could help.')),
     h('div', { class: 'picker' }, cells),
     h('div', { class: 'dayshifts' },
       h('div', { class: 'dayhead' },
@@ -948,6 +946,10 @@ function renderPicker(err) {
         h('b', {}, W.day ? fmtDayLong(W.day) : ''),
         idx < dates.length - 1 ? h('button', { class: 'btn link small nextd', onclick: () => goDay(dates[idx + 1]) }, 'Next day →') : h('span')),
       dayShifts),
+    // Remembers whether it's open, since the step redraws on every tap.
+    h('details', { class: 'small', style: 'margin-top:12px', open: !!W.rolesOpen, ontoggle: (e) => { if (W) W.rolesOpen = e.target.open; } },
+      h('summary', { style: 'padding:0' }, 'What do the roles mean?'),
+      h('div', { class: 'legend', style: 'margin:6px 0 4px' }, ROLES.map((r) => h('div', {}, badge(r), h('span', {}, h('b', {}, ROLE[r].name), ROLE[r].desc))))),
     h('div', { class: 'remaining' + (answered === total ? ' done' : '') }, answered === total
       ? `All ${total} shifts answered. You are available for ${n}.`
       : `${answered} of ${total} shifts answered. Shifts you don’t answer count as “Can’t make it”.`),
