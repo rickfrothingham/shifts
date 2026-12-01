@@ -101,7 +101,8 @@
     .cell.has { background: var(--card); opacity: 1; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
     .cell.today { outline: 2px solid var(--brand); }
     .cell.blank { background: transparent; }
-    .cell .num { font-weight: 700; font-size: 13px; color: var(--muted); }
+    .cell .num { font-weight: 700; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .cell .num .youtag { margin-bottom: 0; }
     .cell.has .num { color: var(--ink); }
     .cell .shift { border: 0; margin: 4px 0 0; padding: 4px 0 0; }
     .cell .shift + .shift { border-top: 1px dashed var(--line); }
@@ -484,15 +485,21 @@ function renderPublic() {
 function personRow(p) {
   return h('div', { class: 'person' }, badge(p.role), h('span', {}, p.name), p.detail ? h('span', { class: 'detail' }, p.detail) : null);
 }
-function shiftBlock(s, { compact, mine }) {
+function shiftBlock(s, { compact, mine, tag = true }) {
   return h('div', { class: 'shift' + (mine ? ' mine' : '') },
-    mine ? h('div', { class: 'youtag' }, 'You’re on this shift') : null,
+    mine && tag ? h('div', { class: 'youtag' }, 'You’re on this shift') : null,
     h('div', { class: 'shift-time' }, h('span', {}, compact ? fmtRange(s) : shiftTitle(s)), h('span', { class: 'spacer' }),
       compact ? null : h('button', { class: 'addcal', onclick: () => addToCalendar(s) }, '+ Calendar')),
     compact && s.label ? h('div', { class: 'small muted', style: 'margin:-2px 0 2px' }, s.label) : null,
     s.people.length ? s.people.map(personRow) : h('div', { class: 'nobody' }, 'No one yet'));
 }
 
+// Month grid: the "you're on" tag sits next to the date. If the day has several shifts, it names yours.
+function gridTag(ss, myShiftIds) {
+  const mine = ss.filter((s) => myShiftIds.has(s.id));
+  if (!mine.length) return null;
+  return h('span', { class: 'youtag' }, ss.length === 1 ? 'You’re on this shift' : `You’re on ${mine.map(fmtRange).join(', ')}`);
+}
 function renderPublishedMonth(m, today, myShiftIds = new Set()) {
   const byDate = {};
   for (const s of m.shifts) (byDate[s.date] ||= []).push(s);
@@ -513,7 +520,8 @@ function renderPublishedMonth(m, today, myShiftIds = new Set()) {
     const ymd = `${m.ym}-${String(dd).padStart(2, '0')}`;
     const ss = byDate[ymd] || [];
     cells.push(h('div', { class: 'cell' + (ss.length ? ' has' : '') + (ymd === today ? ' today' : '') + (ss.some((s) => myShiftIds.has(s.id)) ? ' mine' : '') },
-      h('div', { class: 'num' }, dd), ss.map((s) => shiftBlock(s, { compact: true, mine: myShiftIds.has(s.id) }))));
+      h('div', { class: 'num' }, dd, gridTag(ss, myShiftIds)),
+      ss.map((s) => shiftBlock(s, { compact: true, mine: myShiftIds.has(s.id), tag: false }))));
   }
   const grid = h('div', { class: 'grid' }, cells);
   return h('section', {}, h('h2', {}, `${m.label} Calendar`), list, grid);
