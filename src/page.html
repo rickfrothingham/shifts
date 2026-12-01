@@ -44,6 +44,12 @@
   .hbtn.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
   .viewtoggle { display: flex; background: var(--panel); border-radius: 10px; padding: 3px; }
   .viewtoggle button { padding: 5px 10px; font-size: 14px; font-weight: 600; color: var(--muted); border-radius: 8px; }
+  .admintabs { display: inline-flex; margin: 4px 0 14px; }
+  .admintabs button { font-size: 15px; padding: 7px 14px; }
+  .admintabs .count { display: inline-block; margin-left: 6px; background: var(--warn); color: #fff; border-radius: 999px; font-size: 12px; padding: 0 7px; }
+  .fb + .fb { margin-top: 10px; }
+  .fb .msg { white-space: pre-wrap; margin-top: 8px; overflow-wrap: anywhere; }
+  .fb.done { opacity: .7; }
   .viewtoggle button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
 
   main { max-width: 1100px; margin: 0 auto; padding: 14px 14px max(40px, env(safe-area-inset-bottom)); }
@@ -259,6 +265,7 @@
 <header>
   <h1 id="title">{{SITE_TITLE}}</h1>
   <div class="hctl">
+    <button class="hbtn" id="helpBtn">Help / Feedback</button>
     <div class="viewtoggle" id="viewToggle" hidden>
       <button data-view="public">Schedule</button><button data-view="admin">Admin</button>
     </div>
@@ -998,7 +1005,7 @@ async function submitSignup(btn, err) {
 // ======================================================================
 // ADMIN
 // ======================================================================
-let AM = { months: [], monthId: null, detail: null };
+let AM = { months: [], monthId: null, detail: null, tab: 'months', feedbackOpen: 0, feedback: null };
 try { const v = sessionStorage.getItem('shifts_month') || ''; AM.monthId = v.startsWith('v:') ? v : parseInt(v, 10) || null; } catch {}
 const nextYm = (ym) => { const [y, m] = ym.split('-').map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; };
 // The month chips: every saved month, plus this month and next month as "not set up yet"
@@ -1027,6 +1034,30 @@ function renderHeader() {
   $('#adminBtn').textContent = ADMIN ? 'Log out' : 'Admin';
 }
 $('#adminBtn').addEventListener('click', () => (ADMIN ? logout() : loginSheet()));
+$('#helpBtn').addEventListener('click', () => feedbackSheet());
+
+// ---------- help / feedback ----------
+function feedbackSheet() {
+  const me = PUB && PUB.me;
+  const name = h('input', { autocomplete: 'name', maxlength: 80 });
+  const email = h('input', { type: 'email', autocomplete: 'email', maxlength: 120 });
+  const msg = h('textarea', { rows: 8, maxlength: 5000, placeholder: 'A question, a problem with the page, an idea… anything.' });
+  const err = h('div', { class: 'err' });
+  const send = async (e) => {
+    err.textContent = '';
+    e.target.disabled = true;
+    try {
+      await api('POST', '/api/feedback', { message: msg.value, name: name.value, email: email.value });
+      closeSheet(); toast('Thanks! The admins will see your message.');
+    } catch (x) { err.textContent = x.message; e.target.disabled = false; }
+  };
+  openSheet('Help / Feedback',
+    h('p', { class: 'small muted', style: 'margin-top:0' }, 'Questions, problems or ideas: send them here and an admin will get back to you.'),
+    me ? h('p', { class: 'small' }, 'Sending as ', h('b', {}, me.name), me.email ? ` (${me.email})` : '') : [h('label', { class: 'f' }, 'Your name'), name, h('label', { class: 'f' }, 'Email (so we can reply)'), email],
+    h('label', { class: 'f' }, 'Message'), msg, err,
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Cancel'), h('button', { class: 'btn primary', onclick: send }, 'Send')));
+  setTimeout(() => (me ? msg : name).focus(), 50);
+}
 
 function loginSheet() {
   let savedName = ''; try { savedName = localStorage.getItem('shifts_admin_name') || ''; } catch {}
@@ -1061,7 +1092,8 @@ async function loadAdmin() {
   if (!$('#adminView').childElementCount) put($('#adminView'), h('div', { class: 'empty' }, 'Loading…'));
   try {
     const out = await api('GET', '/api/admin/months');
-    AM.months = out.months; AM.today = out.today;
+    AM.months = out.months; AM.today = out.today; AM.feedbackOpen = out.feedback_open || 0;
+    if (AM.tab === 'feedback') AM.feedback = (await api('GET', '/api/admin/feedback')).feedback;
     if (!monthList().some((m) => m.id === AM.monthId)) AM.monthId = pickDefaultMonth();
     AM.detail = typeof AM.monthId === 'number' ? await api('GET', `/api/admin/months/${AM.monthId}`) : null;
   } catch (e) {
@@ -1085,7 +1117,34 @@ const STAGES = [
   ['draft', 'Draft'], ['open', 'Signups open'], ['scheduling', 'Scheduling'], ['published', 'Published'],
 ];
 
+function adminTabs() {
+  const tab = (id, label) => h('button', { class: AM.tab === id ? 'on' : '', onclick: () => { AM.tab = id; loadAdmin(); } }, label);
+  return h('div', { class: 'viewtoggle admintabs' }, tab('months', 'Months'),
+    tab('feedback', ['Help / Feedback', AM.feedbackOpen ? h('span', { class: 'count' }, AM.feedbackOpen) : null]));
+}
+function feedbackView() {
+  const list = AM.feedback || [];
+  const open = list.filter((f) => !f.done_at), done = list.filter((f) => f.done_at);
+  const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const card = (f) => h('div', { class: 'panel fb' + (f.done_at ? ' done' : '') },
+    h('div', { class: 'row', style: 'align-items:baseline' },
+      h('b', {}, f.name), h('a', { class: 'small', href: `mailto:${f.email}?subject=${encodeURIComponent('Re: your message about open hours shifts')}` }, f.email),
+      h('span', { class: 'spacer' }), h('span', { class: 'small muted' }, when(f.at))),
+    h('div', { class: 'msg' }, f.message),
+    h('div', { class: 'row', style: 'margin-top:10px' },
+      f.done_at ? h('span', { class: 'small muted' }, `Done${f.done_by ? ` by ${f.done_by}` : ''}, ${when(f.done_at)}`) : null,
+      h('span', { class: 'spacer' }),
+      h('button', { class: 'btn small', onclick: async () => {
+        try { await api('PATCH', `/api/admin/feedback/${f.id}`, { done: !f.done_at }); loadAdmin(); } catch (x) { toast(x.message); }
+      } }, f.done_at ? 'Reopen' : 'Mark done')));
+  return [h('h2', {}, 'Help / Feedback'),
+    h('p', { class: 'small muted' }, 'Messages sent with the Help / Feedback button. Reply by email, then mark them done.'),
+    open.length ? open.map(card) : h('div', { class: 'panel small muted' }, 'No open messages.'),
+    done.length ? h('details', { style: 'margin-top:16px' }, h('summary', {}, `Done (${done.length})`), h('div', { style: 'margin-top:10px' }, done.map(card))) : null];
+}
+
 function renderAdmin() {
+  if (AM.tab === 'feedback') { put($('#adminView'), adminTabs(), feedbackView()); return; }
   const chips = h('div', { class: 'months' },
     monthList().map((m) => h('button', { class: 'chip' + (m.id === AM.monthId ? ' on' : '') + (m.virtual ? ' ghost' : ''), onclick: () => selectMonth(m.id) },
       m.label, h('span', { class: 'small', style: 'opacity:.7' }, m.virtual ? 'Not set up' : STAGES.find((s) => s[0] === m.status)[1]))),
@@ -1094,7 +1153,7 @@ function renderAdmin() {
   if (!AM.detail) {
     const ym = String(AM.monthId).slice(2);
     const isCur = ym === planningYm();
-    put($('#adminView'), chips, h('h2', {}, monthName(ym)),
+    put($('#adminView'), adminTabs(), chips, h('h2', {}, monthName(ym)),
       h('div', { class: 'panel' },
         h('p', { style: 'margin-top:0' }, `${monthName(ym)} isn’t set up yet.`),
         h('p', { class: 'small muted' }, isCur
@@ -1107,7 +1166,7 @@ function renderAdmin() {
   const si = STAGES.findIndex((s) => s[0] === m.status);
   const stage = h('div', { class: 'stage' }, STAGES.map((s, i) => h('div', { class: i < si ? 'done' : i === si ? 'now' : '' }, s[1])));
 
-  const parts = [chips, h('h2', {}, m.label), stage, stageActions(d)];
+  const parts = [adminTabs(), chips, h('h2', {}, m.label), stage, stageActions(d)];
 
   parts.push(shiftEditor(d));
   if (m.status !== 'draft') {

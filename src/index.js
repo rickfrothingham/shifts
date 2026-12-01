@@ -160,6 +160,20 @@ const MIGRATIONS = [
        email TEXT NOT NULL)`,
     `CREATE INDEX IF NOT EXISTS link_requests_at ON link_requests(at)`,
   ],
+  // 3: help / feedback messages
+  [
+    `CREATE TABLE IF NOT EXISTS feedback (
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       at TEXT NOT NULL,
+       volunteer_id INTEGER,
+       name TEXT NOT NULL,
+       email TEXT NOT NULL,
+       message TEXT NOT NULL,
+       ip TEXT NOT NULL DEFAULT '',
+       done_at TEXT,
+       done_by TEXT)`,
+    `CREATE INDEX IF NOT EXISTS feedback_at ON feedback(at)`,
+  ],
 ];
 
 let schemaReady = null;
@@ -974,6 +988,45 @@ app.get('/me/shift/:file{[0-9]+\\.ics}', async (c) => {
   return icsResponse(c, [ev], `shift-${s.date}.ics`, { personal: true });
 });
 
+// ---------- Help / feedback ----------
+// Anyone on the site can send a message; admins read them on the admin page.
+// People this device recognizes are filled in automatically; everyone else gives a name and email.
+app.post('/api/feedback', async (c) => {
+  const db = c.env.DB;
+  const b = await c.req.json().catch(() => ({}));
+  const message = str(b.message, 5000);
+  if (!message) return bad(c, 'Write a message first.');
+  const v = await volunteerFromToken(c);
+  const name = v ? v.name : str(b.name, 80);
+  const email = v ? (v.email || str(b.email, 120)) : str(b.email, 120).toLowerCase();
+  if (!name) return bad(c, 'Please enter your name.');
+  if (!validEmail(email)) return bad(c, 'Please enter your email, so an admin can get back to you.');
+  const ip = clientIp(c);
+  const hourAgo = new Date(Date.now() - 3600e3).toISOString();
+  const dayAgo = new Date(Date.now() - 864e5).toISOString();
+  const mine = (await db.prepare('SELECT COUNT(*) AS n FROM feedback WHERE ip = ? AND at > ?').bind(ip, hourAgo).first()).n;
+  const all = (await db.prepare('SELECT COUNT(*) AS n FROM feedback WHERE at > ?').bind(dayAgo).first()).n;
+  if (mine >= 5 || all >= 200) return bad(c, 'Lots of messages just came in. Please try again in a little while.', 429);
+  await db.prepare('INSERT INTO feedback (at, volunteer_id, name, email, message, ip) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(now(), v ? v.id : null, name, email, message, ip).run();
+  return c.json({ ok: true });
+});
+
+app.get('/api/admin/feedback', async (c) => {
+  const rows = (await c.env.DB.prepare(
+    'SELECT id, at, volunteer_id, name, email, message, done_at, done_by FROM feedback ORDER BY at DESC LIMIT 500'
+  ).all()).results;
+  return c.json({ feedback: rows });
+});
+
+app.patch('/api/admin/feedback/:id', async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  const id = parseInt(c.req.param('id'), 10);
+  await c.env.DB.prepare('UPDATE feedback SET done_at = ?, done_by = ? WHERE id = ?')
+    .bind(b.done ? now() : null, b.done ? c.get('admin') : null, id).run();
+  return c.json({ ok: true });
+});
+
 // ---------- Admin: login ----------
 
 function clientIp(c) { return c.req.header('cf-connecting-ip') || 'local'; }
@@ -1026,6 +1079,7 @@ app.get('/api/admin/months', async (c) => {
       shift_count: counts.find((x) => x.month_id === m.id)?.shifts || 0,
       response_count: resp.find((x) => x.month_id === m.id)?.n || 0,
     })),
+    feedback_open: (await db.prepare('SELECT COUNT(*) AS n FROM feedback WHERE done_at IS NULL').first()).n,
   });
 });
 
