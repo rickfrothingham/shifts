@@ -756,6 +756,7 @@ app.post('/api/signup', async (c) => {
     stmts.push(db.prepare('UPDATE responses SET max_shifts = ?, note = ?, updated_at = ? WHERE id = ?').bind(maxShifts, note, t, existing.id));
     for (const p of picks) {
       stmts.push(db.prepare('INSERT INTO availability (response_id, shift_id, role, detail, created_at) VALUES (?, ?, ?, ?, ?)').bind(existing.id, p.shift_id, p.role, p.detail, t));
+      if (p.role === 'partial') stmts.push(syncPartialNote(db, v.id, p));
     }
     await db.batch(stmts);
   } else {
@@ -769,6 +770,12 @@ app.post('/api/signup', async (c) => {
   const emailed = await signupEmail(c, v, month, picks, maxShifts, false);
   return c.json({ ok: true, token: newToken, emailed, email: v.email, via_email: viaEmail });
 });
+
+// A Partial person's "which part" note lives on their answers and on their assignment (what the
+// calendar shows). When the answer's note changes, update the assignment to match.
+const syncPartialNote = (db, volunteerId, p) => db.prepare(
+  `UPDATE assignments SET detail = ? WHERE volunteer_id = ? AND shift_id = ? AND role = 'partial' AND removed_at IS NULL AND detail IS NOT ?`
+).bind(p.detail, volunteerId, p.shift_id, p.detail);
 
 async function signupEmail(c, v, month, picks, maxShifts, withdrawn) {
   if (!emailOn(c.env) || !v.email) return false;
@@ -1069,7 +1076,7 @@ async function notifyState(db, monthId) {
   }
   const due = [];
   for (const p of Object.values(people)) {
-    p.summary = p.shifts.map((s) => `${s.id}|${s.role}|${s.detail}|${s.date}|${s.start}|${s.end}|${s.label}|${s.crewAll.map((x) => `${x.volunteer_id}:${x.role}`).join(',')}`).join(';');
+    p.summary = p.shifts.map((s) => `${s.id}|${s.role}|${s.detail}|${s.date}|${s.start}|${s.end}|${s.label}|${s.crewAll.map((x) => `${x.volunteer_id}:${x.role}:${x.detail || ''}`).join(',')}`).join(';');
     const before = told[p.volunteer_id];
     if (before === p.summary || (before === undefined && p.summary === '')) continue;
     p.kind = before === undefined || before === '' ? 'new' : p.summary === '' ? 'removed' : 'changed';
@@ -1442,7 +1449,10 @@ app.put('/api/admin/months/:mid/responses/:vid', async (c) => {
     if (rid) stmts.push(db.prepare('UPDATE responses SET max_shifts = ?, note = ?, updated_at = ? WHERE id = ?').bind(maxShifts, str(b.note, 500), t, rid));
     else rid = (await db.prepare('INSERT INTO responses (month_id, volunteer_id, max_shifts, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id')
       .bind(m.id, v.id, maxShifts, str(b.note, 500), t, t).first()).id;
-    for (const p of picks) stmts.push(db.prepare('INSERT INTO availability (response_id, shift_id, role, detail, created_at) VALUES (?, ?, ?, ?, ?)').bind(rid, p.shift_id, p.role, p.detail, t));
+    for (const p of picks) {
+      stmts.push(db.prepare('INSERT INTO availability (response_id, shift_id, role, detail, created_at) VALUES (?, ?, ?, ?, ?)').bind(rid, p.shift_id, p.role, p.detail, t));
+      if (p.role === 'partial') stmts.push(syncPartialNote(db, v.id, p));
+    }
   }
   stmts.push(logStmt(db, m.id, c.get('admin'), `Edited ${v.name}’s answers (${picks.length} shift${picks.length === 1 ? '' : 's'}${maxShifts ? `, wants ${maxShifts}` : ''})`));
   await db.batch(stmts);
