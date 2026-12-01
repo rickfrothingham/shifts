@@ -157,7 +157,8 @@
   .dayhead { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; }
   .dayhead b { text-align: center; font-size: 15px; }
   .dayhead .btn { white-space: nowrap; }
-  .dayhead .nextd { justify-self: end; }
+  .dayhead .prevd { justify-self: start; padding-left: 0; }
+  .dayhead .nextd { justify-self: end; padding-right: 0; }
   .needpart { color: var(--warn); font-size: 13px; font-weight: 600; margin-top: 6px; }
   .remaining { font-size: 14px; margin-top: 12px; font-weight: 600; color: var(--soon); }
   .remaining.done { color: var(--ok); }
@@ -942,7 +943,7 @@ function renderPicker(err) {
     h('div', { class: 'picker' }, cells),
     h('div', { class: 'dayshifts' },
       h('div', { class: 'dayhead' },
-        idx > 0 ? h('button', { class: 'btn link small', onclick: () => goDay(dates[idx - 1]) }, '← Previous day') : h('span'),
+        idx > 0 ? h('button', { class: 'btn link small prevd', onclick: () => goDay(dates[idx - 1]) }, '← Previous day') : h('span'),
         h('b', {}, W.day ? fmtDayLong(W.day) : ''),
         idx < dates.length - 1 ? h('button', { class: 'btn link small nextd', onclick: () => goDay(dates[idx + 1]) }, 'Next day →') : h('span')),
       dayShifts),
