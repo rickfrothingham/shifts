@@ -134,7 +134,7 @@
   .actions { display: flex; gap: 8px; margin-top: 18px; }
   .actions .primary { flex: 1; }
   .err { color: var(--warn); font-size: 14px; margin-top: 10px; min-height: 0; }
-  .welcome { font-size: 17px; margin: 18px 0 0; }
+  .welcome { font-size: 17px; margin: 0 0 14px; }
   .doneicon { width: 64px; height: 64px; border-radius: 50%; background: var(--ok); color: #fff; display: grid; place-items: center; margin: 4px auto 10px; }
   .doneicon svg { width: 36px; height: 36px; }
   .steplabel { font-family: var(--round); font-weight: 800; font-size: 18px; margin: 4px 0 0; }
@@ -421,7 +421,6 @@ async function loadPublic() {
 function renderPublic() {
   const d = PUB;
   const parts = [];
-  if (!d.me) parts.push(h('p', { class: 'welcome narrow' }, 'Thanks for helping keep the Exhibit open! This is where we plan who’s on each shift.'));
 
   // "Hi, Ana": everything about this person, at the top, whenever the device knows who they are.
   if (d.me) {
@@ -475,7 +474,8 @@ function renderPublic() {
   // Signups (for people the device doesn't know; the "Hi" section covers everyone else).
   // While signups are open, this goes above the calendars.
   const signupBlocks = d.me ? [] : d.signups.map((m) => renderSignupCard(m));
-  const signupSection = signupBlocks.length ? h('section', { class: 'narrow' }, h('h2', {}, 'Sign up to help'), signupBlocks) : null;
+  const signupSection = signupBlocks.length ? h('section', { class: 'narrow' }, h('h2', { style: 'margin-bottom:4px' }, 'Sign up to help'),
+    h('p', { class: 'welcome' }, 'Thanks for helping keep the Exhibit open!'), signupBlocks) : null;
   const signupsOpen = d.signups.some((m) => m.accepting);
   if (signupSection && signupsOpen) parts.push(signupSection);
 
