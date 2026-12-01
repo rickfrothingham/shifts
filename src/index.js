@@ -528,7 +528,7 @@ async function sendEmails(c, msgs) {
 // A plain, readable email: heading, paragraphs, an optional list, one button.
 function emailBody(c, { heading, paras = [], list = [], button, footer }) {
   const title = c.env.SITE_TITLE || 'Shifts';
-  const reply = c.env.EMAIL_REPLY_TO ? 'Questions? Just reply to this email.' : 'Questions? Contact an organizer.';
+  const reply = c.env.EMAIL_REPLY_TO ? 'Questions? Just reply to this email.' : 'Questions? Contact an admin.';
   const esc = escapeHtml;
   const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f3f1ec">
 <div style="max-width:560px;margin:0 auto;padding:24px 16px;font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1e2328">
@@ -700,7 +700,7 @@ app.post('/api/signup', async (c) => {
     try {
       if (!(await turnstileOk(c, b.turnstile))) return bad(c, 'Please complete the “I’m human” check and try again.');
     } catch (e) {
-      return bad(c, 'Signups are temporarily unavailable (spam protection isn’t set up). Please tell an organizer.', 503);
+      return bad(c, 'Signups are temporarily unavailable (spam protection isn’t set up). Please tell an admin.', 503);
     }
   }
 
@@ -755,7 +755,7 @@ async function signupEmail(c, v, month, picks, maxShifts, withdrawn) {
       : emailBody(c, {
           heading: `Thanks! We’ve got your ${ml} availability`,
           paras: [`Hi ${firstName(v.name)}, you marked availability for ${picks.length} shift${picks.length === 1 ? '' : 's'}, and interest in staffing ${maxPhrase(maxShifts)} total.`,
-            'This isn’t the schedule yet. Once organizers finish it, we’ll email you the shifts you’re on.'],
+            'This isn’t the schedule yet. Once admins finish it, we’ll email you the shifts you’re on.'],
           list: picks.filter((p) => byId[p.shift_id]).map((p) => ({ title: shiftLine(byId[p.shift_id]), sub: ROLE_NAMES[p.role] + (p.detail ? `: ${p.detail}` : '') })),
           button: { text: 'Change my answers', href: link },
         });
@@ -792,7 +792,7 @@ const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 // "Email me my link": for someone who lost their link or is on a new device.
 app.post('/api/me/send-link', async (c) => {
-  if (!emailOn(c.env)) return bad(c, 'Email isn’t set up yet. Please contact an organizer.', 503);
+  if (!emailOn(c.env)) return bad(c, 'Email isn’t set up yet. Please contact an admin.', 503);
   const b = await c.req.json().catch(() => ({}));
   const email = str(b.email, 120).toLowerCase();
   if (!validEmail(email)) return bad(c, 'That email address doesn’t look right.');
@@ -1321,7 +1321,7 @@ app.get('/api/admin/volunteers', async (c) => {
   return c.json({ volunteers: rows });
 });
 
-// Someone who didn't use the form (e.g. texted an organizer).
+// Someone who didn't use the form (e.g. texted an admin).
 app.post('/api/admin/volunteers', async (c) => {
   const db = c.env.DB;
   const b = await c.req.json().catch(() => ({}));

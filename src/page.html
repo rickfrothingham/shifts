@@ -401,7 +401,7 @@ function renderPublic() {
         const n = mine.availability.length;
         return h('div', { class: 'panel cta' },
           h('b', {}, `${m.label}: availability submitted`),
-          h('div', { class: 'small muted', style: 'margin-top:4px' }, `You’re available for ${n} shift${n === 1 ? '' : 's'}, with interest in staffing ${maxPhrase(mine.max_shifts)} total. Once signups close${m.deadline ? ` (${fmtDayLong(m.deadline)})` : ''}, organizers will build the schedule${PUB.email_enabled ? ' and email you your shifts' : ''}. You can change your answers until then.`),
+          h('div', { class: 'small muted', style: 'margin-top:4px' }, `You’re available for ${n} shift${n === 1 ? '' : 's'}, with interest in staffing ${maxPhrase(mine.max_shifts)} total. Once signups close${m.deadline ? ` (${fmtDayLong(m.deadline)})` : ''}, admins will build the schedule${PUB.email_enabled ? ' and email you your shifts' : ''}. You can change your answers until then.`),
           h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn primary', onclick: () => startSignup(m) }, 'See or change my answers')));
       }
       if (m.accepting) {
@@ -412,7 +412,7 @@ function renderPublic() {
       }
       if (mine) {
         return h('div', { class: 'panel' }, h('b', {}, `${m.label}: thanks for signing up!`),
-          h('div', { class: 'small muted', style: 'margin-top:4px' }, `Signups are closed and organizers are building the schedule. ${PUB.email_enabled ? 'We’ll email you your shifts.' : 'It’ll appear on this page.'}`));
+          h('div', { class: 'small muted', style: 'margin-top:4px' }, `Signups are closed and admins are building the schedule. ${PUB.email_enabled ? 'We’ll email you your shifts.' : 'It’ll appear on this page.'}`));
       }
       return null;
     }).filter(Boolean);
@@ -431,7 +431,7 @@ function renderPublic() {
         h('div', { class: 'shift-time' }, shiftTitle(s)),
         h('div', { class: 'person' }, badge(s.role), ROLE[s.role].name, s.detail ? h('span', { class: 'detail' }, s.detail) : null),
         s.dropped
-          ? h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'small muted' }, 'You told us you can’t make it. An organizer will sort it out.'),
+          ? h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'small muted' }, 'You told us you can’t make it. An admin will sort it out.'),
               h('button', { class: 'btn link small', onclick: () => dropout(s, true) }, 'Undo'))
           : h('div', { class: 'row', style: 'margin-top:8px' },
               h('button', { class: 'btn small', onclick: () => addToCalendar(s) }, 'Add to my calendar'),
@@ -465,7 +465,7 @@ function renderPublic() {
       h('ol', { style: 'margin:0;padding-left:20px;line-height:1.6' },
         h('li', {}, 'Each month we post the potential open hour shifts here.'),
         h('li', {}, 'You mark the ones you ', h('i', {}, 'could'), ' do, in whatever role suits you, and the max you’d like to cover.'),
-        h('li', {}, 'Organizers build the schedule. You can see all shifts here, and yours in your email.')),
+        h('li', {}, 'Admins build the schedule. You can see all shifts here, and yours in your email.')),
       h('div', { class: 'legend', style: 'margin-top:14px' }, ROLES.map((r) => h('div', {}, badge(r), h('span', {}, h('b', {}, ROLE[r].name), ROLE[r].desc)))))
   ));
 
@@ -533,8 +533,8 @@ function renderSignupCard(m) {
     return h('div', { class: 'panel' },
       h('b', {}, `${m.label}: signups are closed`),
       h('div', { class: 'small muted', style: 'margin-top:4px' },
-        mine ? 'Thanks for signing up! Organizers are putting the schedule together. It’ll appear on this page.'
-             : 'Organizers are putting the schedule together. It’ll appear on this page. If you’d still like to help, contact an organizer.'));
+        mine ? 'Thanks for signing up! Admins are putting the schedule together. It’ll appear on this page.'
+             : 'Admins are putting the schedule together. It’ll appear on this page. If you’d still like to help, contact an admin.'));
   }
   const count = mine ? mine.availability.length : 0;
   return h('div', { class: 'panel cta' },
@@ -615,16 +615,16 @@ function dropout(s, undo) {
     api('POST', `/api/assignments/${s.assignment_id}/dropout`, { undo: true }).then(() => { toast('Done'); loadPublic(); }).catch((e) => toast(e.message));
     return;
   }
-  const note = h('textarea', { placeholder: 'Optional: anything organizers should know?', maxlength: 300 });
+  const note = h('textarea', { placeholder: 'Optional: anything admins should know?', maxlength: 300 });
   const err = h('div', { class: 'err' });
   openSheet('Can’t make it?',
     h('p', {}, `${fmtDayLong(s.date)}, ${shiftTitle(s)}`),
-    h('p', { class: 'small muted' }, 'We’ll let the organizers know so they can find someone else. Thanks for telling us.'),
+    h('p', { class: 'small muted' }, 'We’ll let the admins know so they can find someone else. Thanks for telling us.'),
     note, err,
     h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Never mind'),
       h('button', { class: 'btn primary', onclick: async (e) => {
         e.target.disabled = true;
-        try { await api('POST', `/api/assignments/${s.assignment_id}/dropout`, { note: note.value }); closeSheet(); toast('Organizers have been told'); loadPublic(); }
+        try { await api('POST', `/api/assignments/${s.assignment_id}/dropout`, { note: note.value }); closeSheet(); toast('Admins have been told'); loadPublic(); }
         catch (x) { err.textContent = x.message; e.target.disabled = false; }
       } }, 'I can’t make it')));
 }
@@ -741,7 +741,7 @@ function renderWizard() {
     const n = Object.keys(W.picks).length;
     if (!n && W.editing) { W.step = 4; renderWizard(); return; } // withdrawing: skip
     const choice = h('div', { class: 'bigchoice' }, ['1', '2', '3+'].map((v) => h('button', { class: W.max === v ? 'on' : '', onclick: () => { W.max = v; renderWizard(); } }, v)));
-    const note = h('textarea', { placeholder: 'Optional: anything organizers should know? (e.g. “Prefer evenings”, “Happy to lead if needed”)', maxlength: 500, oninput: (e) => (W.note = e.target.value) }, W.note);
+    const note = h('textarea', { placeholder: 'Optional: anything admins should know? (e.g. “Prefer evenings”, “Happy to lead if needed”)', maxlength: 500, oninput: (e) => (W.note = e.target.value) }, W.note);
     wizardFrame(`${W.month.label} signup`, 3,
       h('div', {},
         h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 3 of 4'),
@@ -750,7 +750,7 @@ function renderWizard() {
         h('div', { class: 'reassure' }, W.max
           ? `You marked availability for ${n} shift${n === 1 ? '' : 's'}, and interest in staffing ${maxPhrase(W.max)} total.`
           : `You marked availability for ${n} shift${n === 1 ? '' : 's'}. Pick how many you’d like to staff.`),
-        h('label', { class: 'f' }, 'Note for organizers'), note, err),
+        h('label', { class: 'f' }, 'Note for admins'), note, err),
       h('div', { class: 'actions' }, back(2), next('Next', () => (W.max ? '' : 'Please choose how many.'))));
     return;
   }
@@ -801,7 +801,7 @@ function renderWizard() {
       h('div', {},
         W.withdrawn
           ? h('p', {}, `You won’t be scheduled for ${monthShort(W.month.ym)}. You can sign up again until signups close.`)
-          : h('p', {}, `We’ve got your availability for ${monthShort(W.month.ym)}. Once organizers finish the schedule, ${PUB.email_enabled ? 'we’ll email you your shifts.' : 'it’ll appear on this page.'}`),
+          : h('p', {}, `We’ve got your availability for ${monthShort(W.month.ym)}. Once admins finish the schedule, ${PUB.email_enabled ? 'we’ll email you your shifts.' : 'it’ll appear on this page.'}`),
         emailNote,
         (R.emailed || R.via_email) ? null : h('div', { class: 'panel', style: 'background:var(--bg)' },
           h('b', {}, 'Save your personal link'),

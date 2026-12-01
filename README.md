@@ -1,6 +1,6 @@
 # Shift signups
 
-A page where the community marks which shifts they could do each month, organizers build the schedule from that, and the finished schedule is published on the same page (and in a calendar feed).
+A page where the community marks which shifts they could do each month, admins build the schedule from that, and the finished schedule is published on the same page (and in a calendar feed).
 
 ## How a month works
 
