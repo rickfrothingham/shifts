@@ -400,8 +400,8 @@ function renderPublic() {
       if (m.accepting && mine) {
         const n = mine.availability.length;
         return h('div', { class: 'panel cta' },
-          h('b', {}, `${m.label}: you’re signed up`),
-          h('div', { class: 'small muted', style: 'margin-top:4px' }, `You’re available for ${n} shift${n === 1 ? '' : 's'}, with interest in staffing ${maxPhrase(mine.max_shifts)} total. You can change this until signups close${m.deadline ? ` (${fmtDayLong(m.deadline)})` : ''}.`),
+          h('b', {}, `${m.label}: availability submitted`),
+          h('div', { class: 'small muted', style: 'margin-top:4px' }, `You’re available for ${n} shift${n === 1 ? '' : 's'}, with interest in staffing ${maxPhrase(mine.max_shifts)} total. Once signups close${m.deadline ? ` (${fmtDayLong(m.deadline)})` : ''}, organizers will build the schedule${PUB.email_enabled ? ' and email you your shifts' : ''}. You can change your answers until then.`),
           h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn primary', onclick: () => startSignup(m) }, 'See or change my answers')));
       }
       if (m.accepting) {
@@ -538,7 +538,7 @@ function renderSignupCard(m) {
   }
   const count = mine ? mine.availability.length : 0;
   return h('div', { class: 'panel cta' },
-    h('h2', {}, mine ? `You’re signed up for ${monthShort(m.ym)}` : `${m.label} signups are open`),
+    h('h2', {}, mine ? `${m.label}: availability submitted` : `${m.label} signups are open`),
     h('div', { class: 'muted small' },
       mine ? `You marked availability for ${count} shift${count === 1 ? '' : 's'}, and interest in staffing ${maxPhrase(mine.max_shifts)} total. You can change this until signups close.`
            : `Tell us which of the ${m.shifts.length} possible shifts you could help with. It takes about 2 minutes.`),
