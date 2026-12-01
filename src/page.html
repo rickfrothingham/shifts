@@ -1361,15 +1361,15 @@ function peopleTable(d) {
       h('td', {}, h('b', {}, p.name), h('div', { class: 'small muted' }, `shows as “${p.public_name}”`),
         h('button', { class: 'btn small', style: 'margin-top:6px', onclick: () => editPersonSheet(d, p) }, 'Edit')),
       h('td', {}, p.phone ? h('div', {}, h('a', { href: 'tel:' + p.phone }, p.phone)) : null, p.email ? h('div', {}, h('a', { href: 'mailto:' + p.email }, p.email)) : null),
-      h('td', {}, p.max_shifts || '–'),
       h('td', {}, p.responded ? availCount[p.volunteer_id] || 0 : '–'),
       h('td', { style: p.max !== null && n > p.max ? 'color:var(--soon);font-weight:700' : '' }, n),
+      h('td', {}, p.max_shifts || '–'),
       h('td', { class: 'small' }, p.note || ''));
   });
   return h('section', {},
     h('h3', {}, `People (${d.people.length})`),
     h('div', { class: 'panel scroll' }, h('table', { class: 'people' },
-      h('thead', {}, h('tr', {}, ['Name', 'Contact', 'Wants', 'Could do', 'Assigned', 'Note'].map((t) => h('th', {}, t)))),
+      h('thead', {}, h('tr', {}, ['Name', 'Contact', 'Available', 'Assigned', 'Max', 'Note'].map((t) => h('th', {}, t)))),
       h('tbody', {}, rows))),
     h('p', { class: 'small muted' }, 'A bar on the left means they signed up but aren’t on any shift yet.'));
 }
