@@ -1444,7 +1444,7 @@ function candRow(d, s, r, p, count, lead) {
   const cls = 'cand' + (on ? ' on' : '') + (maxed ? ' maxed' : '') + (over ? ' over' : '') + (dropped ? ' dropped' : '');
   const title = maxed && !on ? `${p.name} already has ${count} (wants ${p.max_shifts})` : '';
   const nameCell = h('span', { class: 'nm' }, p.name,
-    r.detail ? h('small', {}, r.detail) : (r.offered === 'lead' && on && r.asg.role !== 'lead' ? h('small', {}, 'offered to lead') : null));
+    r.detail ? h('small', {}, r.detail) : null);
 
   let row;
   if (r.offered === 'lead') {
