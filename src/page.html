@@ -732,7 +732,7 @@ function renderWizard() {
     const email = h('input', { value: W.email, type: 'email', autocomplete: 'email', maxlength: 120, oninput: (e) => (W.email = e.target.value) });
     wizardFrame(`${W.month.label} Availability`, 1,
       h('div', {},
-        h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 1 of 4: about you'),
+        h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 1 of 4: Hoo are You?'),
         h('label', { class: 'f' }, 'Your name'), name,
         h('label', { class: 'f' }, 'Email'), email,
         PUB.email_enabled ? h('p', { class: 'small muted' }, 'We will email you confirmation, with a link to edit your responses. We’ll email you again when we assign your shift(s), with add-to-calendar links.') : null,
