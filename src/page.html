@@ -601,7 +601,8 @@ function addToCalendar(s) {
   g.searchParams.set('dates', gcalDates(s));
   g.searchParams.set('ctz', 'America/New_York');
   const duty = s.role ? `${ROLE[s.role].name}: ${ROLE_DUTY(s.role, s.detail)}\n\n` : '';
-  g.searchParams.set('details', duty + (people ? people + '\n\n' : '') + 'Schedule: ' + location.origin + '/');
+  const mine = own && storedToken() ? 'Your shifts (your personal link, don’t share it): ' + personalLink(storedToken()) : 'Schedule: ' + location.origin + '/';
+  g.searchParams.set('details', duty + (people ? people + '\n\n' : '') + mine);
   openSheet('Add to my calendar',
     h('p', { class: 'muted small' }, `${fmtDayLong(s.date)}, ${shiftTitle(s)}`),
     h('div', { style: 'display:grid;gap:8px' },

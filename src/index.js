@@ -569,7 +569,8 @@ ${button ? `<p style="margin:18px 0 6px"><a href="${esc(button.href)}" style="di
 
 // Calendar event titles: short, e.g. "FuHoo Open Hours: Full Shift" (CALENDAR_TITLE var).
 const calTitle = (env, roleName) => `${env.CALENDAR_TITLE || env.SITE_TITLE || 'Shifts'}${roleName ? `: ${roleName}` : ''}`;
-function gcalLink(c, s, roleName, details = '') {
+// personalUrl: the recipient's own link, so opening it from the calendar shows the page as them.
+function gcalLink(c, s, roleName, details = '', personalUrl = '') {
   const f = (d, t) => d.replace(/-/g, '') + 'T' + t.replace(':', '') + '00';
   const endDate = s.end <= s.start ? addDay(s.date) : s.date;
   const u = new URL('https://calendar.google.com/calendar/render');
@@ -577,7 +578,7 @@ function gcalLink(c, s, roleName, details = '') {
   u.searchParams.set('text', calTitle(c.env, roleName));
   u.searchParams.set('dates', `${f(s.date, s.start)}/${f(endDate, s.end)}`);
   u.searchParams.set('ctz', c.env.TIMEZONE || 'America/New_York');
-  u.searchParams.set('details', `${details ? details + '\n\n' : ''}Schedule: ${origin(c)}/`);
+  u.searchParams.set('details', `${details ? details + '\n\n' : ''}${personalUrl ? `Your shifts (your personal link, don’t share it): ${personalUrl}` : `Schedule: ${origin(c)}/`}`);
   return u.toString();
 }
 // What each role means, shown in the "your shifts" email and its calendar links.
@@ -962,7 +963,7 @@ app.get('/me/shift/:file{[0-9]+\\.ics}', async (c) => {
   const ev = ['BEGIN:VEVENT', `UID:shift-${s.id}-me@${host}`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')}`,
     `DTSTART;TZID=America/New_York:${dt(s.date, s.start)}`, `DTEND;TZID=America/New_York:${dt(endDate, s.end)}`,
     `SUMMARY:${icsText(calTitle(c.env, ROLE_NAMES[s.role]))}`,
-    `DESCRIPTION:${icsText(calDetails(s) + `\n\nSchedule: https://${host}/`)}`, 'END:VEVENT'].map(icsFold);
+    `DESCRIPTION:${icsText(calDetails(s) + `\n\nYour shifts (your personal link, don’t share it): ${await newLink(c, v.id)}`)}`, 'END:VEVENT'].map(icsFold);
   return icsResponse(c, [ev], `shift-${s.date}.ics`, { personal: true });
 });
 
@@ -1094,7 +1095,7 @@ async function notifyMonth(c, month) {
         sub: `Your role: ${ROLE_NAMES[s.role]}` + (s.dropped ? ' · you told us you can’t make it' : ''),
         body: s.dropped ? '' : duty,
         lines: s.dropped ? [] : (crewLines.length ? ['On this shift:', ...crewLines] : ['No one else on this shift yet.']),
-        link: s.dropped ? null : { text: 'Add to Google Calendar', href: gcalLink(c, s, ROLE_NAMES[s.role], calDetails(s)) },
+        link: s.dropped ? null : { text: 'Add to Google Calendar', href: gcalLink(c, s, ROLE_NAMES[s.role], calDetails(s), link) },
       };
     });
     const n = p.shifts.length;
