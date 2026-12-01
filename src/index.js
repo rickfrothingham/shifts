@@ -430,6 +430,22 @@ async function liveAssignments(db, shiftIds) {
 }
 const roleOrder = (r) => ROLES.indexOf(r);
 
+// Who's on each of these shifts (not counting "can't make it" or deleted people), lead first.
+// Includes full names and phones: only for people on the shift, never the public.
+async function crewOf(db, shiftIds) {
+  if (!shiftIds.length) return {};
+  const rows = (await db.prepare(
+    `SELECT a.shift_id, a.volunteer_id, a.role, a.detail, v.name, v.phone
+     FROM assignments a JOIN volunteers v ON v.id = a.volunteer_id
+     WHERE a.removed_at IS NULL AND a.dropout_at IS NULL AND v.deleted_at IS NULL
+       AND a.shift_id IN (${shiftIds.map(() => '?').join(',')})`
+  ).bind(...shiftIds).all()).results;
+  const out = {};
+  for (const r of rows) (out[r.shift_id] ||= []).push(r);
+  for (const list of Object.values(out)) list.sort((x, y) => roleOrder(x.role) - roleOrder(y.role) || x.name.localeCompare(y.name));
+  return out;
+}
+
 // Published schedule, as the public sees it.
 async function publishedSchedule(db, fromYm, { pastMonths = false } = {}) {
   const months = (await db.prepare(
@@ -537,14 +553,14 @@ function emailBody(c, { heading, paras = [], list = [], button, footer }) {
 <h1 style="font-size:20px;margin:0 0 12px">${esc(heading)}</h1>
 ${paras.map((p) => `<p style="margin:0 0 12px">${esc(p)}</p>`).join('')}
 ${list.length ? `<table role="presentation" style="border-collapse:collapse;width:100%;margin:4px 0 14px">${list.map((li) =>
-  `<tr><td style="padding:8px 0;border-top:1px solid #e7e4dd"><b>${esc(li.title)}</b>${li.sub ? `<br><span style="color:#6b7077;font-size:14px">${esc(li.sub)}</span>` : ''}${li.body ? `<div style="font-size:14px;margin:6px 0 2px">${esc(li.body)}</div>` : ''}${li.link ? `${li.body ? '' : '<br>'}<a href="${esc(li.link.href)}" style="font-size:14px;color:#2b4c7e">${esc(li.link.text)}</a>` : ''}</td></tr>`).join('')}</table>` : ''}
+  `<tr><td style="padding:8px 0;border-top:1px solid #e7e4dd"><b>${esc(li.title)}</b>${li.sub ? `<br><span style="color:#6b7077;font-size:14px">${esc(li.sub)}</span>` : ''}${li.body ? `<div style="font-size:14px;margin:6px 0 2px">${esc(li.body)}</div>` : ''}${(li.lines || []).length ? `<div style="font-size:14px;margin:6px 0 4px;color:#3b4047">${li.lines.map((l, i) => i === 0 ? `<b>${esc(l)}</b>` : esc(l)).join('<br>')}</div>` : ''}${li.link ? `${li.body ? '' : '<br>'}<a href="${esc(li.link.href)}" style="font-size:14px;color:#2b4c7e">${esc(li.link.text)}</a>` : ''}</td></tr>`).join('')}</table>` : ''}
 ${button ? `<p style="margin:18px 0 6px"><a href="${esc(button.href)}" style="display:inline-block;background:#2b4c7e;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px">${esc(button.text)}</a></p>
 <p style="margin:0;font-size:13px;color:#6b7077">This button is your personal link. Don’t forward this email: anyone with the link can change your signup.</p>` : ''}
 </div>
 <p style="font-size:13px;color:#6b7077;margin:14px 4px">${esc(footer || 'You’re getting this because you signed up to help with shifts.')} ${esc(reply)}</p>
 </div></body></html>`;
   const text = [heading, '', ...paras.flatMap((p) => [p, '']),
-    ...list.flatMap((li) => [`- ${li.title}${li.sub ? ` (${li.sub})` : ''}`, ...(li.body ? [`  ${li.body}`] : []), ...(li.link ? [`  ${li.link.text}: ${li.link.href}`] : [])]),
+    ...list.flatMap((li) => [`- ${li.title}${li.sub ? ` (${li.sub})` : ''}`, ...(li.body ? [`  ${li.body}`] : []), ...(li.lines || []).map((l, i) => (i === 0 ? `  ${l}` : `    ${l}`)), ...(li.link ? [`  ${li.link.text}: ${li.link.href}`] : [])]),
     ...(list.length ? [''] : []),
     ...(button ? [`${button.text}: ${button.href}`, '(This is your personal link. Don’t forward it: anyone with it can change your signup.)', ''] : []),
     `${footer || 'You’re getting this because you signed up to help with shifts.'} ${reply}`].join('\n');
@@ -571,6 +587,11 @@ function roleDuty(role, detail) {
   if (role === 'partial') return `You responded: “${detail || 'part of the shift'}”. Reach out to your shift lead with any changes to that availability.`;
   return 'You’re there to observe and learn, but aren’t responsible for anything. Check in with your shift lead for more details!';
 }
+// "Sam Okafor, Shift Lead, 555-201-3344" (only ever shown to people on the same shift)
+const crewLine = (x) => `${x.name}, ${ROLE_NAMES[x.role]}${x.detail ? ` (${x.detail})` : ''}${x.phone ? `, ${x.phone}` : ''}`;
+// Event description for someone's own shift: their role and duties, then everyone else on it.
+const calDetails = (s) => [`Your role: ${ROLE_NAMES[s.role]}. ${roleDuty(s.role, s.detail)}`,
+  s.crew.length ? 'On this shift:\n' + s.crew.map((x) => `- ${crewLine(x)}`).join('\n') : 'No one else on this shift yet.'].join('\n\n');
 const shiftLine = (s) => `${dayLabel(s.date)}, ${timeLabel(s.start)}–${timeLabel(s.end)}${s.label ? ' · ' + s.label : ''}`;
 const maxPhrase = (m) => (m === '3+' ? '3 or more shifts' : m === '1' ? 'up to 1 shift' : `up to ${m} shifts`);
 
@@ -606,6 +627,9 @@ app.get('/api/public', async (c) => {
       `SELECT response_id, shift_id, role, detail FROM availability
        WHERE deleted_at IS NULL AND response_id IN (${responses.map(() => '?').join(',')})`
     ).bind(...responses.map((r) => r.id)).all()).results : [];
+    const mineIds = (await db.prepare(
+      `SELECT a.shift_id FROM assignments a WHERE a.volunteer_id = ? AND a.removed_at IS NULL`).bind(v.id).all()).results.map((r) => r.shift_id);
+    const crew = await crewOf(db, mineIds);
     const mine = (await db.prepare(
       `SELECT a.id, a.role, a.detail, a.dropout_at, s.id AS shift_id, s.date, s.start_time, s.end_time, s.label
        FROM assignments a JOIN shifts s ON s.id = a.shift_id JOIN months m ON m.id = s.month_id
@@ -622,6 +646,8 @@ app.get('/api/public', async (c) => {
       shifts: mine.map((a) => ({
         assignment_id: a.id, role: a.role, detail: a.detail, dropped: !!a.dropout_at,
         shift_id: a.shift_id, date: a.date, start: a.start_time, end: a.end_time, label: a.label,
+        // Everyone else on this shift, with full names and phones: only ever sent to people on it.
+        crew: (crew[a.shift_id] || []).filter((x) => x.volunteer_id !== v.id).map(({ name, role, detail, phone }) => ({ name, role, detail, phone })),
       })),
     };
   }
@@ -880,7 +906,7 @@ function addDay(ymd) {
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
-function icsResponse(c, events, filename) {
+function icsResponse(c, events, filename, { personal = false } = {}) {
   const title = c.env.SITE_TITLE || 'Shifts';
   const body = [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//shifts//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
@@ -890,7 +916,8 @@ function icsResponse(c, events, filename) {
   return c.body(body, 200, {
     'content-type': 'text/calendar; charset=utf-8',
     'content-disposition': `${filename ? 'attachment' : 'inline'}; filename="${filename || 'shifts.ics'}"`,
-    'cache-control': 'public, max-age=300',
+    // A personal file has phone numbers in it: never let anything cache it.
+    'cache-control': personal ? 'private, no-store' : 'public, max-age=300',
   });
 }
 
@@ -912,6 +939,31 @@ app.get('/shift/:file{[0-9]+\\.ics}', async (c) => {
   const s = months.flatMap((m) => m.shifts).find((x) => x.id === id);
   if (!s) return c.text('Not found', 404);
   return icsResponse(c, [shiftEvent(s, host, c.env.SITE_TITLE || 'Shifts', calTitle(c.env))], `shift-${s.date}.ics`);
+});
+
+// "Add to my calendar" (.ics) for one of your own shifts: your role, duties, and the crew with
+// phones. Who you are comes from the shifts_me cookie; anyone else gets the public version.
+app.get('/me/shift/:file{[0-9]+\\.ics}', async (c) => {
+  await ensureSchema(c.env.DB);
+  const db = c.env.DB;
+  const id = parseInt(c.req.param('file'), 10);
+  const v = await volunteerFromToken(c);
+  const a = v ? await db.prepare(
+    `SELECT a.role, a.detail, s.id, s.date, s.start_time, s.end_time, s.label FROM assignments a
+     JOIN shifts s ON s.id = a.shift_id JOIN months m ON m.id = s.month_id
+     WHERE a.volunteer_id = ? AND a.shift_id = ? AND a.removed_at IS NULL AND s.deleted_at IS NULL AND m.status = 'published'`
+  ).bind(v.id, id).first() : null;
+  if (!a) return c.redirect(`/shift/${id}.ics`, 302);
+  const crew = ((await crewOf(db, [id]))[id] || []).filter((x) => x.volunteer_id !== v.id);
+  const s = { id: a.id, date: a.date, start: a.start_time, end: a.end_time, label: a.label, role: a.role, detail: a.detail, crew };
+  const dt = (d, t) => d.replace(/-/g, '') + 'T' + t.replace(':', '') + '00';
+  const endDate = s.end <= s.start ? addDay(s.date) : s.date;
+  const host = new URL(c.req.url).host;
+  const ev = ['BEGIN:VEVENT', `UID:shift-${s.id}-me@${host}`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')}`,
+    `DTSTART;TZID=America/New_York:${dt(s.date, s.start)}`, `DTEND;TZID=America/New_York:${dt(endDate, s.end)}`,
+    `SUMMARY:${icsText(calTitle(c.env, ROLE_NAMES[s.role]))}`,
+    `DESCRIPTION:${icsText(calDetails(s) + `\n\nSchedule: https://${host}/`)}`, 'END:VEVENT'].map(icsFold);
+  return icsResponse(c, [ev], `shift-${s.date}.ics`, { personal: true });
 });
 
 // ---------- Admin: login ----------
@@ -996,13 +1048,17 @@ async function notifyState(db, monthId) {
   ).bind(monthId).all()).results;
   const told = Object.fromEntries((await db.prepare('SELECT volunteer_id, summary FROM notified WHERE month_id = ?').bind(monthId).all()).results.map((r) => [r.volunteer_id, r.summary]));
   const people = {};
-  const leadOf = {};
-  // The lead's name, plus their phone if they gave one, for the other people on that shift.
-  for (const r of rows) if (r.role === 'lead' && !r.dropout_at) leadOf[r.shift_id] = publicName(r.name) + (r.phone ? ` (${r.phone})` : '');
+  // Everyone on each shift (lead first), for the "On this shift" list in emails and calendar links.
+  const onShift = {};
+  for (const r of rows) (onShift[r.shift_id] ||= []).push({ volunteer_id: r.volunteer_id, name: r.name, role: r.role, detail: r.detail, phone: r.phone, dropped: !!r.dropout_at });
+  for (const list of Object.values(onShift)) list.sort((x, y) => roleOrder(x.role) - roleOrder(y.role) || x.name.localeCompare(y.name));
   for (const r of rows) {
     const p = (people[r.volunteer_id] ||= { volunteer_id: r.volunteer_id, name: r.name, email: r.email, shifts: [] });
-    // lead is for the email text only; it's not part of the summary, so a lead change alone doesn't trigger emails
-    p.shifts.push({ id: r.shift_id, date: r.date, start: r.start_time, end: r.end_time, label: r.label, role: r.role, detail: r.detail, dropped: !!r.dropout_at, lead: r.role === 'lead' ? null : leadOf[r.shift_id] || null });
+    // "Can't make it" people stay in the comparison (crewAll) until an admin takes them off, so
+    // saying it doesn't by itself email everyone; they're left out of what people are shown (crew).
+    const crewAll = (onShift[r.shift_id] || []).filter((x) => x.volunteer_id !== r.volunteer_id);
+    p.shifts.push({ id: r.shift_id, date: r.date, start: r.start_time, end: r.end_time, label: r.label, role: r.role, detail: r.detail, dropped: !!r.dropout_at,
+      crewAll, crew: crewAll.filter((x) => !x.dropped) });
   }
   // People we told before who now have no shifts.
   const gone = Object.keys(told).map(Number).filter((id) => !people[id] && told[id] !== '');
@@ -1012,7 +1068,7 @@ async function notifyState(db, monthId) {
   }
   const due = [];
   for (const p of Object.values(people)) {
-    p.summary = p.shifts.map((s) => `${s.id}|${s.role}|${s.detail}|${s.date}|${s.start}|${s.end}|${s.label}`).join(';');
+    p.summary = p.shifts.map((s) => `${s.id}|${s.role}|${s.detail}|${s.date}|${s.start}|${s.end}|${s.label}|${s.crewAll.map((x) => `${x.volunteer_id}:${x.role}`).join(',')}`).join(';');
     const before = told[p.volunteer_id];
     if (before === p.summary || (before === undefined && p.summary === '')) continue;
     p.kind = before === undefined || before === '' ? 'new' : p.summary === '' ? 'removed' : 'changed';
@@ -1032,12 +1088,13 @@ async function notifyMonth(c, month) {
     const link = await newLink(c, p.volunteer_id);
     const list = p.shifts.map((s) => {
       const duty = roleDuty(s.role, s.detail);
-      const leadLine = s.lead ? `Your shift lead: ${s.lead}` : '';
+      const crewLines = s.crew.map(crewLine);
       return {
         title: shiftLine(s),
-        sub: ROLE_NAMES[s.role] + (s.dropped ? ' · you told us you can’t make it' : s.lead ? ` · Shift lead: ${s.lead}` : ''),
+        sub: `Your role: ${ROLE_NAMES[s.role]}` + (s.dropped ? ' · you told us you can’t make it' : ''),
         body: s.dropped ? '' : duty,
-        link: s.dropped ? null : { text: 'Add to Google Calendar', href: gcalLink(c, s, ROLE_NAMES[s.role], [`${ROLE_NAMES[s.role]}: ${duty}`, leadLine].filter(Boolean).join('\n')) },
+        lines: s.dropped ? [] : (crewLines.length ? ['On this shift:', ...crewLines] : ['No one else on this shift yet.']),
+        link: s.dropped ? null : { text: 'Add to Google Calendar', href: gcalLink(c, s, ROLE_NAMES[s.role], calDetails(s)) },
       };
     });
     const n = p.shifts.length;

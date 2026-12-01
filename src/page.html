@@ -81,6 +81,8 @@
   .days { display: grid; gap: 10px; }
   .day { background: var(--card); border-radius: 14px; padding: 12px 14px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
   .day.past { opacity: .55; }
+  .day[role=button], .cell[role=button] { cursor: pointer; }
+  .day[role=button]:hover { box-shadow: 0 0 0 2px var(--line); }
   .day-head { font-weight: 700; margin-bottom: 4px; }
   .shift + .shift { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
   /* The viewer's own shifts */
@@ -99,6 +101,7 @@
     .grid .dow { font-size: 12px; color: var(--muted); text-align: center; padding: 2px 0 4px; font-weight: 600; }
     .cell { background: var(--panel); border-radius: 10px; min-height: 92px; padding: 6px; font-size: 13px; opacity: .7; }
     .cell.has { background: var(--card); opacity: 1; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+    .cell[role=button]:not(.mine):hover { box-shadow: 0 0 0 2px var(--line); }
     .cell.today { outline: 2px solid var(--brand); }
     .cell.blank { background: transparent; }
     .cell .num { font-weight: 700; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -134,20 +137,27 @@
   .steps i.on { background: var(--brand); }
 
   /* signup: calendar picker */
-  .picker { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; }
+  .picker { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-top: 6px; }
   .picker .dow { font-size: 11px; text-align: center; color: var(--muted); font-weight: 600; }
-  .pday { aspect-ratio: 1 / 1; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    font-size: 14px; color: var(--muted); position: relative; padding: 0; }
+  .pday { height: 42px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    font-size: 13px; color: var(--muted); position: relative; padding: 0; }
   .pday.has { background: var(--panel); color: var(--ink); font-weight: 700; border: 2px solid transparent; }
   .pday.sel { border-color: var(--brand); }
-  .pday .dots { display: flex; gap: 2px; height: 8px; margin-top: 2px; }
-  .pday .dots i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--muted); }
-  .pday .dots i.cant { background: var(--muted); }
-  .pday .dots i.lead { background: var(--lead); border-color: var(--lead); } .pday .dots i.full { background: var(--full); border-color: var(--full); }
-  .pday .dots i.partial { background: var(--partial); border-color: var(--partial); } .pday .dots i.shadow { background: var(--shadow); border-color: var(--shadow); }
+  .pday .icons { display: flex; gap: 2px; }
+  .pday .badge { width: 17px; height: 17px; border-radius: 5px; }
+  .pday .icons.two .badge { width: 14px; height: 14px; border-radius: 4px; }
+  .badge.unanswered { background: transparent; border: 1.5px solid var(--muted); opacity: .6; }
+  .badge.cant { background: var(--warn); color: var(--card); }
+  .dayhead { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; }
+  .dayhead b { text-align: center; font-size: 15px; }
+  .dayhead .btn { white-space: nowrap; }
+  .dayhead .nextd { justify-self: end; }
+  .needpart { color: var(--warn); font-size: 13px; font-weight: 600; margin-top: 6px; }
   .remaining { font-size: 14px; margin-top: 12px; font-weight: 600; color: var(--soon); }
   .remaining.done { color: var(--ok); }
-  .dayshifts { margin-top: 14px; }
+  .dayshifts { margin-top: 10px; }
+  .dayshifts .pshift { margin-top: 8px; padding: 10px; }
+  .dayshifts .rolebtn { padding: 8px 10px; }
   .pshift { border: 1.5px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 10px; }
   .pshift-head { font-weight: 650; margin-bottom: 8px; }
   .roles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -292,6 +302,9 @@ function icon(kind) {
     svg('circle', { cx: '12', cy: '12', r: '3.4', fill: 'currentColor' }));
 }
 const badge = (role) => h('span', { class: 'badge ' + role, title: ROLE[role].name, role: 'img', 'aria-label': ROLE[role].name }, icon(ROLE[role].icon));
+const cantBadge = () => h('span', { class: 'badge cant', title: 'Can’t make it', role: 'img', 'aria-label': 'Can’t make it' },
+  svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: 'M6 6l12 12M18 6L6 18', fill: 'none', stroke: 'currentColor', 'stroke-width': '3.2', 'stroke-linecap': 'round' })));
+const emptyBadge = () => h('span', { class: 'badge unanswered', title: 'Not answered yet', role: 'img', 'aria-label': 'Not answered yet' });
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function dateObj(ymd) { const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d); }
@@ -434,6 +447,7 @@ function renderPublic() {
           ? h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'small muted' }, 'You told us you can’t make it. An admin will sort it out.'),
               h('button', { class: 'btn link small', onclick: () => dropout(s, true) }, 'Undo'))
           : h('div', { class: 'row', style: 'margin-top:8px' },
+              h('button', { class: 'btn small', onclick: () => { const mm = PUB.published.find((x) => x.shifts.some((y) => y.id === s.shift_id)); if (mm) openDaySheet(mm, s.date); } }, 'Who’s on it'),
               h('button', { class: 'btn small', onclick: () => addToCalendar(s) }, 'Add to my calendar'),
               h('button', { class: 'btn small danger', onclick: () => dropout(s, false) }, 'Can’t make it'))
       )))
@@ -489,7 +503,7 @@ function shiftBlock(s, { compact, mine, tag = true }) {
   return h('div', { class: 'shift' + (mine ? ' mine' : '') },
     mine && tag ? h('div', { class: 'youtag' }, 'You’re on this shift') : null,
     h('div', { class: 'shift-time' }, h('span', {}, compact ? fmtRange(s) : shiftTitle(s)), h('span', { class: 'spacer' }),
-      compact ? null : h('button', { class: 'addcal', onclick: () => addToCalendar(s) }, '+ Calendar')),
+      compact ? null : h('button', { class: 'addcal', onclick: (e) => { e.stopPropagation(); addToCalendar(s); } }, '+ Calendar')),
     compact && s.label ? h('div', { class: 'small muted', style: 'margin:-2px 0 2px' }, s.label) : null,
     s.people.length ? s.people.map(personRow) : h('div', { class: 'nobody' }, 'No one yet'));
 }
@@ -506,7 +520,7 @@ function renderPublishedMonth(m, today, myShiftIds = new Set()) {
   const dates = Object.keys(byDate).sort();
 
   // List (phones; also the fallback)
-  const list = h('div', { class: 'days has-grid' }, dates.length ? dates.map((d) => h('div', { class: 'day' + (d < today ? ' past' : '') },
+  const list = h('div', { class: 'days has-grid' }, dates.length ? dates.map((d) => h('div', { class: 'day' + (d < today ? ' past' : ''), role: 'button', tabindex: '0', onclick: () => openDaySheet(m, d), onkeydown: (e) => { if (e.key === 'Enter') openDaySheet(m, d); } },
     h('div', { class: 'day-head' }, fmtDayLong(d)),
     byDate[d].map((s) => shiftBlock(s, { compact: false, mine: myShiftIds.has(s.id) })))) : h('div', { class: 'empty' }, 'No shifts this month.'));
 
@@ -519,7 +533,8 @@ function renderPublishedMonth(m, today, myShiftIds = new Set()) {
   for (let dd = 1; dd <= daysIn; dd++) {
     const ymd = `${m.ym}-${String(dd).padStart(2, '0')}`;
     const ss = byDate[ymd] || [];
-    cells.push(h('div', { class: 'cell' + (ss.length ? ' has' : '') + (ymd === today ? ' today' : '') + (ss.some((s) => myShiftIds.has(s.id)) ? ' mine' : '') },
+    cells.push(h('div', { class: 'cell' + (ss.length ? ' has' : '') + (ymd === today ? ' today' : '') + (ss.some((s) => myShiftIds.has(s.id)) ? ' mine' : ''),
+      ...(ss.length ? { role: 'button', tabindex: '0', onclick: () => openDaySheet(m, ymd), onkeydown: (e) => { if (e.key === 'Enter') openDaySheet(m, ymd); } } : {}) },
       h('div', { class: 'num' }, dd, gridTag(ss, myShiftIds)),
       ss.map((s) => shiftBlock(s, { compact: true, mine: myShiftIds.has(s.id), tag: false }))));
   }
@@ -557,7 +572,10 @@ function gcalDates(s) {
 }
 function addToCalendar(s) {
   const id = s.shift_id || s.id;
-  const people = (s.people || []).map((p) => `${ROLE[p.role].name}: ${p.name}${p.detail ? ' (' + p.detail + ')' : ''}`).join('\n');
+  const own = !!s.crew; // one of your own shifts (from "Your shifts"): includes the crew's full names and phones
+  const people = own
+    ? (s.crew.length ? 'On this shift:\n' + s.crew.map((c) => `- ${crewLine(c)}`).join('\n') : '')
+    : (s.people || []).map((p) => `${ROLE[p.role].name}: ${p.name}${p.detail ? ' (' + p.detail + ')' : ''}`).join('\n');
   const g = new URL('https://calendar.google.com/calendar/render');
   g.searchParams.set('action', 'TEMPLATE');
   g.searchParams.set('text', `${PUB.calendar_title}${s.role ? ': ' + ROLE[s.role].name : ''}`);
@@ -569,9 +587,43 @@ function addToCalendar(s) {
     h('p', { class: 'muted small' }, `${fmtDayLong(s.date)}, ${shiftTitle(s)}`),
     h('div', { style: 'display:grid;gap:8px' },
       h('a', { class: 'btn primary', style: 'text-align:center;text-decoration:none', href: g.toString(), target: '_blank', rel: 'noopener' }, 'Google Calendar'),
-      h('a', { class: 'btn', style: 'text-align:center;text-decoration:none;color:var(--ink)', href: `/shift/${id}.ics` }, 'Apple / Outlook / other (.ics file)')),
+      h('a', { class: 'btn', style: 'text-align:center;text-decoration:none;color:var(--ink)', href: own ? `/me/shift/${id}.ics` : `/shift/${id}.ics` }, 'Apple / Outlook / other (.ics file)')),
     h('p', { class: 'small muted' }, 'This adds a copy to your own calendar. If the schedule changes later, the copy won’t update, so check this page for the latest.'));
 }
+// "Sam Okafor, Shift Lead, 555-201-3344" (partial shifts include their note)
+function crewLine(c) {
+  return `${c.name}, ${ROLE[c.role].name}${c.detail ? ` (${c.detail})` : ''}${c.phone ? `, ${c.phone}` : ''}`;
+}
+
+// Tap a day on the published calendar: everyone on each shift, with role names.
+// On your own shift: your role first, then the others with full names and phones.
+function openDaySheet(month, ymd) {
+  const shifts = month.shifts.filter((s) => s.date === ymd);
+  const blocks = shifts.map((s) => {
+    const my = PUB.me && PUB.me.shifts.find((x) => x.shift_id === s.id);
+    const head = h('div', { class: 'pshift-head' }, shiftTitle(s));
+    if (my) {
+      return h('div', { class: 'pshift', style: 'border-color:var(--brand)' }, head,
+        h('div', { class: 'youtag' }, 'You’re on this shift'),
+        h('div', { class: 'person', style: 'margin-top:4px' }, badge(my.role), h('b', {}, `Your role: ${ROLE[my.role].name}`), my.detail ? h('span', { class: 'detail' }, my.detail) : null),
+        h('p', { class: 'small', style: 'margin:4px 0 10px' }, my.dropped ? 'You told us you can’t make it. An admin will sort it out.' : ROLE_DUTY(my.role, my.detail)),
+        h('div', { class: 'small muted', style: 'font-weight:600;margin-bottom:4px' }, 'Also on this shift'),
+        my.crew.length ? my.crew.map((c) => h('div', { class: 'person', style: 'align-items:flex-start' }, badge(c.role),
+          h('span', {}, h('b', {}, c.name), ' ', h('span', { class: 'detail' }, ROLE[c.role].name + (c.detail ? `: ${c.detail}` : '')),
+            c.phone ? h('div', {}, h('a', { href: 'tel:' + c.phone.replace(/[^\d+]/g, '') }, c.phone)) : null)))
+          : h('div', { class: 'nobody' }, 'No one else yet.'),
+        my.dropped ? null : h('div', { class: 'row', style: 'margin-top:10px' },
+          h('button', { class: 'btn small', onclick: () => addToCalendar(my) }, 'Add to my calendar'),
+          h('button', { class: 'btn small danger', onclick: () => dropout(my, false) }, 'Can’t make it')));
+    }
+    return h('div', { class: 'pshift' }, head,
+      s.people.length ? s.people.map((p) => h('div', { class: 'person' }, badge(p.role), h('span', {}, p.name), h('span', { class: 'detail' }, ROLE[p.role].name + (p.detail ? `: ${p.detail}` : ''))))
+        : h('div', { class: 'nobody' }, 'No one yet'),
+      h('button', { class: 'btn link small', style: 'margin-top:4px', onclick: () => addToCalendar(s) }, '+ Add to calendar'));
+  });
+  openSheet(fmtDayLong(ymd), blocks);
+}
+
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast('Copied'); }
   catch { toast('Couldn’t copy. Press and hold the text to copy it.'); }
@@ -637,10 +689,10 @@ function startSignup(m) {
   const mine = me && me.responses[m.id];
   W = {
     month: m,
-    step: mine && me.email && me.phone ? 2 : 1,
+    step: mine && me.email ? 2 : 1,
     name: me ? me.name : '', phone: me ? me.phone : '', email: me ? me.email : '',
     picks: Object.fromEntries((mine ? mine.availability : []).map((a) => [a.shift_id, { role: a.role, detail: a.detail }])),
-    // Shifts answered "Can't make it". Everyone must answer every shift before going on.
+    // Shifts answered "Can't make it". Shifts left unanswered become "can't" when they move on.
     // When editing, shifts they didn't pick last time count as already answered "can't".
     cant: new Set(mine ? m.shifts.filter((s) => !mine.availability.some((a) => a.shift_id === s.id)).map((s) => s.id) : []),
     max: mine ? mine.max_shifts : '',
@@ -668,22 +720,18 @@ function renderWizard() {
 
   if (W.step === 1) {
     const name = h('input', { value: W.name, autocomplete: 'name', maxlength: 80, oninput: (e) => (W.name = e.target.value) });
-    const phone = h('input', { value: W.phone, type: 'tel', autocomplete: 'tel', maxlength: 40, oninput: (e) => (W.phone = e.target.value) });
     const email = h('input', { value: W.email, type: 'email', autocomplete: 'email', maxlength: 120, oninput: (e) => (W.email = e.target.value) });
     wizardFrame(`${W.month.label} signup`, 1,
       h('div', {},
         h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 1 of 4: about you'),
         h('label', { class: 'f' }, 'Your name'), name,
         h('label', { class: 'f' }, 'Email'), email,
-        h('label', { class: 'f' }, 'Phone'), phone,
-        h('p', { class: 'small muted' }, (PUB.email_enabled ? 'We’ll email your confirmation and, later, your schedule. ' : '') + 'If you’re a shift lead, your phone number will be shared with the people on your shift; otherwise only admins can see contact info.'),
+        PUB.email_enabled ? h('p', { class: 'small muted' }, 'We will email you confirmation, with a link to edit your responses. We’ll email you again when we assign your shift(s), with add-to-calendar links.') : null,
         err),
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: async (e) => {
         const msg = !W.name.trim() ? 'Please enter your name.'
           : !W.email.trim() ? 'Please enter your email.'
-          : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(W.email.trim()) ? 'That email address doesn’t look right.'
-          : !W.phone.trim() ? 'Please enter your phone number.'
-          : W.phone.replace(/\D/g, '').length < 7 ? 'That phone number doesn’t look right.' : '';
+          : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(W.email.trim()) ? 'That email address doesn’t look right.' : '';
         if (msg) { err.textContent = msg; return; }
         // On a device that doesn't know them: have they signed up before with this email?
         const addr = W.email.trim().toLowerCase();
@@ -720,19 +768,13 @@ function renderWizard() {
   }
 
   if (W.step === 2) {
-    const unanswered = W.month.shifts.filter((s) => !W.picks[s.id] && !W.cant.has(s.id)).length;
-    const nextBtn = next('Next', () => {
-        const ids = Object.keys(W.picks);
-        const todo = W.month.shifts.filter((s) => !W.picks[s.id] && !W.cant.has(s.id));
-        if (todo.length) { W.day = todo[0].date; renderWizard(); return 'Please answer every shift (pick a role or “Can’t make it”).'; }
-        if (!ids.length && !W.editing) return 'Pick at least one shift you could help with.';
-        for (const id of ids) if (W.picks[id].role === 'partial' && !W.picks[id].detail.trim()) {
-          const s = W.month.shifts.find((x) => x.id == id); W.day = s.date; renderWizard();
-          return 'For partial shifts, please say which part you can do.';
-        }
-        return '';
-      });
-    nextBtn.disabled = unanswered > 0;
+    const nextBtn = h('button', { class: 'btn primary', onclick: () => {
+      if (partialMissing()) return; // the red reminder is already showing on that day
+      if (!Object.keys(W.picks).length && !W.editing) { err.textContent = 'Pick at least one shift you could help with.'; return; }
+      // Shifts they didn't answer count as "Can't make it".
+      for (const s of W.month.shifts) if (!W.picks[s.id]) W.cant.add(s.id);
+      W.step = 3; renderWizard();
+    } }, 'Next: max shifts →');
     wizardFrame(`${W.month.label} signup`, 2, renderPicker(err), h('div', { class: 'actions' }, W.editing ? null : back(1), nextBtn));
     return;
   }
@@ -758,12 +800,17 @@ function renderWizard() {
   if (W.step === 4) {
     const picks = W.month.shifts.filter((s) => W.picks[s.id]);
     const ts = h('div', { style: 'margin-top:14px' });
-    const submit = h('button', { class: 'btn primary', onclick: () => submitSignup(submit, err) }, picks.length ? (W.editing ? 'Save changes' : 'Submit') : 'Withdraw from this month');
+    const phone = h('input', { value: W.phone, type: 'tel', autocomplete: 'tel', maxlength: 40, oninput: (e) => (W.phone = e.target.value) });
+    const submit = h('button', { class: 'btn primary', onclick: () => {
+      const msg = !W.phone.trim() ? 'Please enter your phone number.' : W.phone.replace(/\D/g, '').length < 7 ? 'That phone number doesn’t look right.' : '';
+      if (msg) { err.textContent = msg; phone.focus(); return; }
+      submitSignup(submit, err);
+    } }, picks.length ? 'Submit Availability' : 'Withdraw from this month');
     wizardFrame(`${W.month.label} signup`, 4,
       h('div', {},
         h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 4 of 4: check and submit'),
         h('div', { class: 'panel', style: 'background:var(--bg);margin-top:10px' },
-          h('b', {}, W.name), h('div', { class: 'small muted' }, [W.phone, W.email].filter((x) => x.trim()).join(' · ')),
+          h('b', {}, W.name), h('div', { class: 'small muted' }, W.email),
           h('button', { class: 'btn link small', onclick: () => { W.step = 1; renderWizard(); } }, 'Edit')),
         picks.length
           ? [h('h3', {}, `Shifts you could do (${picks.length})`),
@@ -777,6 +824,8 @@ function renderWizard() {
              h('p', { class: 'small' }, `You’d like ${W.max === '3+' ? '3 or more shifts' : W.max === '1' ? '1 shift' : '2 or fewer shifts'}.`),
              W.note.trim() ? h('p', { class: 'small muted' }, `Note: ${W.note}`) : null]
           : h('p', {}, 'You haven’t picked any shifts, so this will take you off the list for this month.'),
+        h('label', { class: 'f' }, 'Phone number'), phone,
+        h('p', { class: 'small muted', style: 'margin-top:6px' }, 'Phone number will only be shared with admins and others assigned to your shift(s), for any shift coordination needs.'),
         ts, err),
       h('div', { class: 'actions' }, back(picks.length ? 3 : 2), submit));
     if (PUB.turnstile_site_key && !storedToken()) mountTurnstile(ts);
@@ -811,6 +860,16 @@ function renderWizard() {
   }
 }
 
+// A partial shift with no "which part?" note blocks moving on; returns true (and shows that day) if so.
+function partialMissing() {
+  const s = W.month.shifts.find((x) => W.picks[x.id] && W.picks[x.id].role === 'partial' && !W.picks[x.id].detail.trim());
+  if (!s) return false;
+  W.day = s.date; W.flagPartial = true; renderWizard();
+  setTimeout(() => { const i = document.querySelector('.pshift.cur input'); if (i) i.focus(); }, 30);
+  return true;
+}
+function goDay(ymd) { if (partialMissing()) return; W.day = ymd; renderWizard(); }
+
 function renderPicker(err) {
   const m = W.month;
   const byDate = {};
@@ -819,6 +878,7 @@ function renderPicker(err) {
   const [y, mo] = m.ym.split('-').map(Number);
   const first = new Date(y, mo - 1, 1);
   const daysIn = new Date(y, mo, 0).getDate();
+  const iconFor = (s) => (W.picks[s.id] ? badge(W.picks[s.id].role) : W.cant.has(s.id) ? cantBadge() : emptyBadge());
 
   const cells = DOW.map((x) => h('div', { class: 'dow' }, x[0]));
   for (let i = 0; i < first.getDay(); i++) cells.push(h('div'));
@@ -826,20 +886,23 @@ function renderPicker(err) {
     const ymd = `${m.ym}-${String(dd).padStart(2, '0')}`;
     const ss = byDate[ymd];
     if (!ss) { cells.push(h('div', { class: 'pday' }, dd)); continue; }
-    cells.push(h('button', { class: 'pday has' + (W.day === ymd ? ' sel' : ''), 'aria-label': fmtDayLong(ymd), onclick: () => { W.day = ymd; renderWizard(); } },
-      dd, h('span', { class: 'dots' }, ss.map((s) => h('i', { class: W.picks[s.id] ? W.picks[s.id].role : W.cant.has(s.id) ? 'cant' : '' })))));
+    cells.push(h('button', { class: 'pday has' + (W.day === ymd ? ' sel' : ''), 'aria-label': fmtDayLong(ymd), onclick: () => goDay(ymd) },
+      dd, h('span', { class: 'icons' + (ss.length > 1 ? ' two' : '') }, ss.map(iconFor))));
   }
 
   const idx = dates.indexOf(W.day);
   const dayShifts = (byDate[W.day] || []).map((s) => {
     const pick = W.picks[s.id];
+    const missing = pick && pick.role === 'partial' && !pick.detail.trim();
+    const warn = h('div', { class: 'needpart', hidden: !(missing && W.flagPartial) }, 'Required: say which part of the shift you can do.');
     const detail = pick && pick.role === 'partial'
-      ? h('input', { placeholder: 'Which part? e.g. “from 3pm” or “first hour”', value: pick.detail, maxlength: 120, style: 'margin-top:8px',
-          oninput: (e) => { pick.detail = e.target.value; } })
+      ? [h('input', { placeholder: 'Which part? e.g. “from 3pm” or “first hour”', value: pick.detail, maxlength: 120, style: 'margin-top:8px',
+          oninput: (e) => { pick.detail = e.target.value; warn.hidden = !!e.target.value.trim(); } }), warn]
       : null;
     const setRole = (role) => {
       if (role) { W.picks[s.id] = { role, detail: W.picks[s.id] ? W.picks[s.id].detail : '' }; W.cant.delete(s.id); }
       else { delete W.picks[s.id]; W.cant.add(s.id); }
+      if (role === 'partial') W.flagPartial = true; // remind right away
       renderWizard();
       if (role === 'partial') setTimeout(() => { const i = document.querySelector('.pshift.cur input'); if (i) i.focus(); }, 30);
     };
@@ -855,17 +918,20 @@ function renderPicker(err) {
   const answered = m.shifts.filter((s) => W.picks[s.id] || W.cant.has(s.id)).length;
   const n = Object.keys(W.picks).length;
   return h('div', {},
-    h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 2 of 4: tap each highlighted day and answer every shift: pick how you could help, or “Can’t make it”'),
-    h('details', { class: 'small' }, h('summary', {}, 'What do the roles mean?'),
-      h('div', { class: 'legend', style: 'margin:6px 0 4px' }, ROLES.map((r) => h('div', {}, badge(r), h('span', {}, h('b', {}, ROLE[r].name), ROLE[r].desc))))),
+    h('div', { class: 'row small', style: 'margin:2px 0 0;gap:4px 10px' },
+      h('span', { class: 'muted' }, 'Step 2 of 4: tap each highlighted day and pick how you could help.'),
+      h('details', {}, h('summary', { style: 'padding:0' }, 'What do the roles mean?'),
+        h('div', { class: 'legend', style: 'margin:6px 0 4px' }, ROLES.map((r) => h('div', {}, badge(r), h('span', {}, h('b', {}, ROLE[r].name), ROLE[r].desc)))))),
     h('div', { class: 'picker' }, cells),
     h('div', { class: 'dayshifts' },
-      h('div', { class: 'row' }, h('b', {}, W.day ? fmtDayLong(W.day) : ''), h('span', { class: 'spacer' }),
-        idx < dates.length - 1 ? h('button', { class: 'btn link small', onclick: () => { W.day = dates[idx + 1]; renderWizard(); } }, 'Next day →') : null),
+      h('div', { class: 'dayhead' },
+        idx > 0 ? h('button', { class: 'btn link small', onclick: () => goDay(dates[idx - 1]) }, '← Previous day') : h('span'),
+        h('b', {}, W.day ? fmtDayLong(W.day) : ''),
+        idx < dates.length - 1 ? h('button', { class: 'btn link small nextd', onclick: () => goDay(dates[idx + 1]) }, 'Next day →') : h('span')),
       dayShifts),
-    answered < total
-      ? h('div', { class: 'remaining' }, `${answered} of ${total} shifts answered. Answer all of them to continue.`)
-      : h('div', { class: 'remaining done' }, `All ${total} shifts answered. You are available for ${n}.`),
+    h('div', { class: 'remaining' + (answered === total ? ' done' : '') }, answered === total
+      ? `All ${total} shifts answered. You are available for ${n}.`
+      : `${answered} of ${total} shifts answered. Shifts you don’t answer count as “Can’t make it”.`),
     err);
 }
 
@@ -1089,7 +1155,7 @@ function stageActions(d) {
   return bar;
 }
 
-const KIND_TEXT = { new: 'not emailed yet', changed: 'shifts changed', removed: 'taken off all shifts' };
+const KIND_TEXT = { new: 'not emailed yet', changed: 'their shift or who’s on it changed', removed: 'taken off all shifts' };
 function emailPanel(d) {
   const e = d.email;
   if (!e.enabled) return h('div', { class: 'small muted', style: 'width:100%' }, 'Emails aren’t set up yet, so nobody is emailed about their shifts.');
