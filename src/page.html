@@ -458,7 +458,7 @@ function renderPublic() {
   // Your upcoming shifts
   if (d.me && d.me.shifts.length) {
     parts.push(h('section', { class: 'narrow' },
-      h('h2', { style: 'font-size:18px' }, 'Thanks for helping keep the Exhibit open! Your upcoming shifts:'),
+      h('h2', { style: 'font-size:18px' }, 'Thanks for helping keep the project going! Your upcoming shifts:'),
       h('div', { class: 'days' }, d.me.shifts.map((s) => h('div', { class: 'day' },
         h('div', { class: 'day-head' }, fmtDayLong(s.date)),
         h('div', { class: 'shift-time' }, shiftTitle(s)),
