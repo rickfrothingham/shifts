@@ -437,7 +437,8 @@ function renderPublic() {
       if (m.accepting) {
         return h('div', { class: 'panel cta' },
           h('b', {}, `${m.label} signups are open`),
-          h('div', { class: 'small muted', style: 'margin-top:4px' }, `You haven’t signed up for ${monthShort(m.ym)} yet.${m.deadline ? ` Sign up by ${fmtDayLong(m.deadline)}.` : ''}`),
+          h('div', { class: 'small muted', style: 'margin-top:4px' }, `You haven’t signed up for ${monthShort(m.ym)} yet.`),
+          m.deadline ? h('div', { class: 'small', style: 'margin-top:6px;font-weight:700;color:var(--warn)' }, `Sign up by ${fmtDayLong(m.deadline)}`) : null,
           h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn primary', onclick: () => startSignup(m) }, 'Sign up')));
       }
       if (mine) {
@@ -575,7 +576,7 @@ function renderSignupCard(m) {
     h('div', { class: 'muted small' },
       mine ? `You marked availability for ${count} shift${count === 1 ? '' : 's'}, and interest in staffing ${maxPhrase(mine.max_shifts)} total. You can change this until signups close.`
            : `Tell us which of the ${m.shifts.length} possible shifts you could help with. It takes about 2 minutes.`),
-    m.deadline ? h('div', { class: 'small', style: 'margin-top:6px;font-weight:600' }, `Sign up by ${fmtDayLong(m.deadline)}`) : null,
+    m.deadline ? h('div', { class: 'small', style: 'margin-top:6px;font-weight:700;color:var(--warn)' }, `Sign up by ${fmtDayLong(m.deadline)}`) : null,
     h('div', { class: 'row', style: 'margin-top:12px' },
       h('button', { class: 'btn primary', onclick: () => startSignup(m) }, mine ? 'Change my answers' : 'Sign up')));
 }
