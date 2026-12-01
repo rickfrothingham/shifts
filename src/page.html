@@ -295,8 +295,8 @@ const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k
 const ROLES = ['lead', 'full', 'partial', 'shadow'];
 const ROLE = {
   lead:    { icon: 'star',  name: 'Shift Lead',    desc: 'Responsible for set up, shut down, and coordinating with others on the shift.' },
-  full:    { icon: 'check', name: 'Full shift',    desc: 'There to support the whole shift.' },
-  partial: { icon: 'check', name: 'Partial shift', desc: 'There for part of the shift (say which part).' },
+  full:    { icon: 'check', name: 'Full Shift',    desc: 'There to support the whole shift.' },
+  partial: { icon: 'check', name: 'Partial Shift', desc: 'There for part of the shift (say which part).' },
   shadow:  { icon: 'eye',   name: 'Shadowing',     desc: 'There to watch and learn, not responsible for anything!' },
 };
 // Same wording as the "your shifts" email (server: roleDuty).
@@ -834,7 +834,7 @@ function renderWizard() {
              h('div', { class: 'picklist' }, picks.map((s) => {
                const pk = W.picks[s.id];
                // A reminder of what the chosen role means (same wording as the "what do the roles mean?" list).
-               const reminder = pk.role === 'partial' ? `Partial shift: ${pk.detail}` : `${ROLE[pk.role].name}: ${ROLE[pk.role].desc}`;
+               const reminder = pk.role === 'partial' ? `Partial Shift: ${pk.detail}` : `${ROLE[pk.role].name}: ${ROLE[pk.role].desc}`;
                return h('div', { class: 'person', style: 'align-items:flex-start' }, badge(pk.role),
                  h('span', {}, `${fmtDay(s.date)}, ${shiftTitle(s)}`, h('span', { class: 'detail', style: 'display:block' }, reminder)));
              })),
@@ -1449,14 +1449,14 @@ function candRow(d, s, r, p, count, lead) {
 
   let row;
   if (r.offered === 'lead') {
-    // Offered to lead: assign as Lead (one per shift) or as Full shift.
+    // Offered to lead: assign as Lead (one per shift) or as Full Shift.
     const leadIsOther = lead && (!on || lead.id !== r.asg.id);
     row = h('div', { class: cls, title },
       badge(shownRole), nameCell, h('span', { class: 'cnt' }, cnt),
       h('span', { class: 'opts' },
         h('button', { class: 'opt lead' + (on && r.asg.role === 'lead' ? ' on' : ''), disabled: !!leadIsOther && !(on && r.asg.role === 'lead'),
           title: leadIsOther ? `${d.people.find((x) => x.volunteer_id === lead.volunteer_id)?.name || 'Someone'} is already the lead` : 'Assign as Shift Lead', onclick: () => assignAs('lead') }, badge('lead'), OPT_LABEL.lead),
-        h('button', { class: 'opt full' + (on && r.asg.role === 'full' ? ' on' : ''), title: 'Assign as Full shift', onclick: () => assignAs('full') }, badge('full'), OPT_LABEL.full)));
+        h('button', { class: 'opt full' + (on && r.asg.role === 'full' ? ' on' : ''), title: 'Assign as Full Shift', onclick: () => assignAs('full') }, badge('full'), OPT_LABEL.full)));
   } else {
     // Everyone else: one button showing the role they offered, so every row looks the same.
     const role = on ? r.asg.role : r.offered;

@@ -36,7 +36,7 @@ import PAGE from './page.html';
 const app = new Hono();
 
 const ROLES = ['lead', 'full', 'partial', 'shadow'];
-const ROLE_NAMES = { lead: 'Shift Lead', full: 'Full shift', partial: 'Partial shift', shadow: 'Shadowing' };
+const ROLE_NAMES = { lead: 'Shift Lead', full: 'Full Shift', partial: 'Partial Shift', shadow: 'Shadowing' };
 const STATUSES = ['draft', 'open', 'scheduling', 'published'];
 const MAX_CHOICES = ['1', '2', '3+'];
 const MIN_PASSWORD_LENGTH = 1; // any non-empty password; the login rate limit does the protecting
@@ -567,7 +567,7 @@ ${button ? `<p style="margin:18px 0 6px"><a href="${esc(button.href)}" style="di
   return { html, text };
 }
 
-// Calendar event titles: short, e.g. "FuHoo Open Hours: Full shift" (CALENDAR_TITLE var).
+// Calendar event titles: short, e.g. "FuHoo Open Hours: Full Shift" (CALENDAR_TITLE var).
 const calTitle = (env, roleName) => `${env.CALENDAR_TITLE || env.SITE_TITLE || 'Shifts'}${roleName ? `: ${roleName}` : ''}`;
 function gcalLink(c, s, roleName, details = '') {
   const f = (d, t) => d.replace(/-/g, '') + 'T' + t.replace(':', '') + '00';
@@ -1327,7 +1327,7 @@ async function otherLead(db, shiftId, exceptAssignmentId) {
      WHERE a.shift_id = ? AND a.role = 'lead' AND a.removed_at IS NULL AND a.dropout_at IS NULL AND a.id != ?`
   ).bind(shiftId, exceptAssignmentId || 0).first();
 }
-const leadTaken = (c, who) => bad(c, `This shift already has a lead (${who.name}). Change them to Full shift or take them off first.`, 409);
+const leadTaken = (c, who) => bad(c, `This shift already has a lead (${who.name}). Change them to Full Shift or take them off first.`, 409);
 
 async function getAssignment(db, id) {
   return db.prepare(
