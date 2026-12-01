@@ -583,7 +583,7 @@ function gcalLink(c, s, roleName, details = '') {
 // What each role means, shown in the "your shifts" email and its calendar links.
 function roleDuty(role, detail) {
   if (role === 'lead') return 'You’re responsible for the success of the shift. Plan to show up early to open the space, manage the ticket list, coordinate with others on shift, and close the space at the end.';
-  if (role === 'full') return 'Plan to cover the full shift unless you hear otherwise. Arrive a few minutes early, and coordinate with your shift lead for any changes.';
+  if (role === 'full') return 'Plan to cover the full shift unless you hear otherwise. Arrive at least 10 minutes early, and coordinate with your shift lead for any changes.';
   if (role === 'partial') return `You responded: “${detail || 'part of the shift'}”. Reach out to your shift lead with any changes to that availability.`;
   return 'You’re there to observe and learn, but aren’t responsible for anything. Check in with your shift lead for more details!';
 }
