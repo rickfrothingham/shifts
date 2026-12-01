@@ -5,7 +5,7 @@ A page where the community marks which shifts they could do each month, admins b
 ## How a month works
 
 1. **Draft:** an admin creates the month, adds the possible shifts (date, start, end, optional label like "Afternoon") and sets a signup deadline. Volunteers can't see it yet.
-2. **Signups open:** the page shows a "Sign up" card. Volunteers enter name + phone/email, tap each highlighted day on a calendar and pick a role per shift (Shift Lead, Full, Partial with a note on which part, Shadowing), then say how many shifts they'd like (1, 2, 3+). Signups stop automatically after the deadline date.
+2. **Signups open:** the page shows a "Sign up" card. Volunteers enter name + email, step through each shift day picking a role (Shift Lead, Full, Partial with a note on which part, Shadowing) or "can't make it" (unanswered shifts count as can't), say how many shifts they'd like (1, 2, 3+), then add a phone number and submit. Signups stop automatically after the deadline date.
 3. **Scheduling:** admins see one card per shift listing everyone who marked it, color-coded by role. Tick people on or off. Cards show coverage (red: no lead, amber: lead only, green: lead + helper). A person's name greys out on other cards once they reach the number they asked for (it's a warning, not a block). Untick **Running** on days you won't do.
 4. **Published:** the schedule appears at the top of the page with first name + last initial, and in the calendar feed. Admins can keep editing; changes show immediately.
 
@@ -39,7 +39,7 @@ Sent through [Resend](https://resend.com) from `EMAIL_FROM` (in `wrangler.jsonc`
 - **Changes after publishing** are not sent automatically: the admin view lists who hasn't been told and has an **Email them now** button, so a batch of edits becomes one email per person.
 - **Email me my link** on the public page re-sends someone's personal link (rate-limited; the page never says whether an address is signed up).
 - Every email carries a fresh personal link; all of a person's links keep working.
-- Email is required on the signup form; phone is optional. If someone signs up again with an email that's already known (new phone, lost link), it's treated as the same person: their answers are saved to their existing record and the link goes to that email, not to the new device.
+- Email and phone are required on the signup form. Phone numbers are shown only to admins and to others on the same shift (in the tap-a-day details, emails and calendar links), never on the public calendar or feeds. If someone signs up again with an email that's already known (new phone, lost link), it's treated as the same person: their answers are saved to their existing record and the link goes to that email, not to the new device.
 - Free plan limits: 3,000 emails a month and 100 a day.
 
 Setup: add `updates.futurehooman.com` in Resend (a subdomain, so its reputation and records are separate from Gmail and Brevo on the main domain), add the DNS records it lists in Porkbun with **Add** only (they go on `send.updates` and `resend._domainkey.updates`; don’t add a DMARC record, the domain already has one), verify, create an API key with sending access, and save it in the Worker as a **Secret** named `RESEND_API_KEY`.
