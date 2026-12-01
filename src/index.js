@@ -555,14 +555,14 @@ ${paras.map((p) => `<p style="margin:0 0 12px">${esc(p)}</p>`).join('')}
 ${list.length ? `<table role="presentation" style="border-collapse:collapse;width:100%;margin:4px 0 14px">${list.map((li) =>
   `<tr><td style="padding:8px 0;border-top:1px solid #e7e4dd"><b>${esc(li.title)}</b>${li.sub ? `<br><span style="color:#6b7077;font-size:14px">${esc(li.sub)}</span>` : ''}${li.body ? `<div style="font-size:14px;margin:6px 0 2px">${esc(li.body)}</div>` : ''}${(li.lines || []).length ? `<div style="font-size:14px;margin:6px 0 4px;color:#3b4047">${li.lines.map((l, i) => i === 0 ? `<b>${esc(l)}</b>` : esc(l)).join('<br>')}</div>` : ''}${li.link ? `${li.body ? '' : '<br>'}<a href="${esc(li.link.href)}" style="font-size:14px;color:#2b4c7e">${esc(li.link.text)}</a>` : ''}</td></tr>`).join('')}</table>` : ''}
 ${button ? `<p style="margin:18px 0 6px"><a href="${esc(button.href)}" style="display:inline-block;background:#2b4c7e;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px">${esc(button.text)}</a></p>
-<p style="margin:0;font-size:13px;color:#6b7077">This button is your personal link. Don’t forward this email: anyone with the link can change your signup.</p>` : ''}
+<p style="margin:0;font-size:13px;color:#6b7077">This button is your personal link. Don’t forward this email: anyone with the link can change your availability.</p>` : ''}
 </div>
 <p style="font-size:13px;color:#6b7077;margin:14px 4px">${esc(footer || 'You’re getting this because you signed up to help with shifts.')} ${esc(reply)}</p>
 </div></body></html>`;
   const text = [heading, '', ...paras.flatMap((p) => [p, '']),
     ...list.flatMap((li) => [`- ${li.title}${li.sub ? ` (${li.sub})` : ''}`, ...(li.body ? [`  ${li.body}`] : []), ...(li.lines || []).map((l, i) => (i === 0 ? `  ${l}` : `    ${l}`)), ...(li.link ? [`  ${li.link.text}: ${li.link.href}`] : [])]),
     ...(list.length ? [''] : []),
-    ...(button ? [`${button.text}: ${button.href}`, '(This is your personal link. Don’t forward it: anyone with it can change your signup.)', ''] : []),
+    ...(button ? [`${button.text}: ${button.href}`, '(This is your personal link. Don’t forward it: anyone with it can change your availability.)', ''] : []),
     `${footer || 'You’re getting this because you signed up to help with shifts.'} ${reply}`].join('\n');
   return { html, text };
 }
@@ -807,8 +807,8 @@ async function sendLinkTo(c, email) {
   const link = await newLink(c, v.id);
   const body = emailBody(c, {
     heading: 'Here’s your link',
-    paras: [`Hi ${firstName(v.name)}, use this button to see your shifts and change your signup. It works on any phone or computer.`],
-    button: { text: 'Open my signup', href: link },
+    paras: [`Hi ${firstName(v.name)}, use this button to see your shifts and change your availability. It works on any phone or computer.`],
+    button: { text: 'See my availability', href: link },
     footer: 'You’re getting this because someone asked for your link on the shifts page. If that wasn’t you, you can ignore this email.',
   });
   await sendEmails(c, [{ to: v.email, subject: `Your link for ${c.env.SITE_TITLE || 'shifts'}`, ...body, volunteer_id: v.id, kind: 'link' }]);

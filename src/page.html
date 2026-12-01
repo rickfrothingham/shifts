@@ -8,7 +8,7 @@
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #f3f1ec; --panel: #e9e6df; --card: #fff; --ink: #1e2328; --muted: #6b7077;
+    --bg: #f3f1ec; --panel: #e9e6df; --card: #fff; --ink: #1e2328; --muted: #565b62;
     --line: #dedad2; --brand: #2b4c7e; --brand-ink: #fff; --warn: #b5442b; --soon: #a86b00; --ok: #2f7d4f;
     --lead: #2b6cb0; --full: #2f7d4f; --partial: #a86b00; --shadow: #6a4fc2;
     --lead-bg: #e2ecf7; --full-bg: #e3f2e8; --partial-bg: #f7ecd6; --shadow-bg: #ece7fb;
@@ -20,6 +20,8 @@
       --lead-bg: #1f3048; --full-bg: #1f3a2a; --partial-bg: #3d3220; --shadow-bg: #2e2747; }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  @font-face { font-family: 'Nunito'; src: url('/fonts/nunito.woff2') format('woff2'); font-weight: 200 1000; font-display: swap; }
+  :root { --round: 'Nunito', ui-rounded, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   html, body { margin: 0; background: var(--bg); color: var(--ink);
     font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; border-radius: 10px; }
@@ -35,7 +37,7 @@
     padding: max(10px, env(safe-area-inset-top)) 14px 10px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
   header { flex-wrap: wrap; row-gap: 8px; }
   /* Long site name: wraps instead of being cut off; the buttons drop to their own row when there's no room. */
-  header h1 { font-size: 18px; line-height: 1.2; margin: 0; flex: 1 1 170px; min-width: 0; }
+  header h1 { font-family: var(--round); font-weight: 800; font-size: 19px; line-height: 1.2; margin: 0; flex: 1 1 170px; min-width: 0; }
   header .hctl { display: flex; gap: 8px; align-items: center; margin-left: auto; }
   @media (max-width: 480px) { header h1 { font-size: 16px; } }
   .hbtn { padding: 7px 12px; background: var(--card); border: 1px solid var(--line); font-size: 14px; white-space: nowrap; }
@@ -46,16 +48,16 @@
 
   main { max-width: 1100px; margin: 0 auto; padding: 14px 14px max(40px, env(safe-area-inset-bottom)); }
   .narrow { max-width: 680px; margin-left: auto; margin-right: auto; }
-  h2 { font-size: 22px; margin: 26px 0 10px; }
+  h2 { font-family: var(--round); font-weight: 800; font-size: 26px; margin: 28px 0 12px; }
   h2:first-child { margin-top: 8px; }
-  h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 22px 0 8px; }
+  h3 { font-family: var(--round); font-weight: 800; font-size: 19px; color: var(--ink); margin: 24px 0 10px; }
   .muted { color: var(--muted); }
-  .small { font-size: 14px; }
-  .panel { background: var(--card); border-radius: 16px; padding: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .small { font-size: 15px; }
+  .panel { background: var(--card); border-radius: 20px; padding: 18px; box-shadow: 0 2px 10px rgba(0,0,0,.06); }
   .panel + .panel { margin-top: 12px; }
   .cta { border: 2px solid var(--brand); }
-  .cta h2 { margin: 0 0 4px; font-size: 20px; }
-  .btn { padding: 12px 18px; font-weight: 600; background: var(--panel); }
+  .cta h2 { margin: 0 0 4px; font-size: 22px; }
+  .btn { padding: 12px 20px; font-family: var(--round); font-weight: 800; background: var(--panel); border-radius: 999px; }
   .btn.primary { background: var(--brand); color: var(--brand-ink); }
   .btn.danger { color: var(--warn); }
   .btn.small { padding: 8px 12px; font-size: 14px; }
@@ -79,11 +81,11 @@
 
   /* published schedule: list (phones) */
   .days { display: grid; gap: 10px; }
-  .day { background: var(--card); border-radius: 14px; padding: 12px 14px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .day { background: var(--card); border-radius: 20px; padding: 14px 16px; box-shadow: 0 2px 10px rgba(0,0,0,.06); }
   .day.past { opacity: .55; }
   .day[role=button], .cell[role=button] { cursor: pointer; }
   .day[role=button]:hover { box-shadow: 0 0 0 2px var(--line); }
-  .day-head { font-weight: 700; margin-bottom: 4px; }
+  .day-head { font-family: var(--round); font-weight: 800; font-size: 17px; margin-bottom: 4px; }
   .shift + .shift { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
   /* The viewer's own shifts */
   .shift.mine { border: 2px solid var(--brand) !important; border-radius: 10px; padding: 8px 10px !important; background: color-mix(in srgb, var(--brand) 8%, transparent); }
@@ -126,14 +128,18 @@
   .sheet { width: 100%; max-width: 560px; max-height: 94vh; overflow-y: auto; background: var(--card);
     border-radius: 20px 20px 0 0; padding: 18px 18px max(18px, env(safe-area-inset-bottom)); }
   .sheet-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-  .sheet-head h3 { margin: 0; font-size: 20px; flex: 1; text-transform: none; letter-spacing: 0; color: var(--ink); }
+  .sheet-head h3 { margin: 0; font-size: 22px; flex: 1; text-transform: none; letter-spacing: 0; color: var(--ink); }
   .x { font-size: 24px; padding: 2px 10px; color: var(--muted); }
   label.f { display: block; font-size: 14px; color: var(--muted); margin: 14px 0 6px; }
   .actions { display: flex; gap: 8px; margin-top: 18px; }
   .actions .primary { flex: 1; }
   .err { color: var(--warn); font-size: 14px; margin-top: 10px; min-height: 0; }
+  .welcome { font-size: 17px; margin: 18px 0 0; }
+  .doneicon { width: 64px; height: 64px; border-radius: 50%; background: var(--ok); color: #fff; display: grid; place-items: center; margin: 4px auto 10px; }
+  .doneicon svg { width: 36px; height: 36px; }
+  .steplabel { font-family: var(--round); font-weight: 800; font-size: 18px; margin: 4px 0 0; }
   .steps { display: flex; gap: 4px; margin: 4px 0 12px; }
-  .steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+  .steps i { flex: 1; height: 7px; border-radius: 4px; background: var(--line); }
   .steps i.on { background: var(--brand); }
 
   /* signup: calendar picker */
@@ -196,7 +202,7 @@
   .addform label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 3px; }
   @media (max-width: 420px) { .addform { grid-template-columns: 1fr 1fr; } .addform .date { grid-column: 1 / -1; } }
   .cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); margin-top: 8px; }
-  .scard { background: var(--card); border-radius: 16px; padding: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); border-top: 5px solid var(--line); }
+  .scard { background: var(--card); border-radius: 20px; padding: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); border-top: 5px solid var(--line); }
   .scard.cov-red { border-top-color: var(--warn); } .scard.cov-amber { border-top-color: var(--soon); } .scard.cov-green { border-top-color: var(--ok); }
   .scard.off { opacity: .6; border-top-color: var(--line); }
   .scard-head { display: flex; gap: 8px; align-items: flex-start; }
@@ -414,6 +420,7 @@ async function loadPublic() {
 function renderPublic() {
   const d = PUB;
   const parts = [];
+  if (!d.me) parts.push(h('p', { class: 'welcome narrow' }, 'Thanks for helping keep the Exhibit open! This is where we plan who’s on each shift.'));
 
   // "Hi, Ana": everything about this person, at the top, whenever the device knows who they are.
   if (d.me) {
@@ -477,8 +484,8 @@ function renderPublic() {
   if (signupSection && !signupsOpen) parts.push(signupSection);
 
   if (!d.published.length && !d.signups.length) {
-    parts.push(h('div', { class: 'empty narrow' }, h('b', { style: 'display:block;font-size:20px;color:var(--ink);margin-bottom:6px' }, 'Nothing scheduled yet'),
-      'When signups for next month open, they’ll appear here.'));
+    parts.push(h('div', { class: 'empty narrow' }, h('b', { style: 'display:block;font-size:20px;color:var(--ink);margin-bottom:6px;font-family:var(--round)' }, 'Nothing scheduled yet'),
+      'No shifts posted yet. When next month’s shifts go up, you’ll be able to sign up right here. Check back soon!'));
   }
 
   // How it works
@@ -732,7 +739,7 @@ function renderWizard() {
     const email = h('input', { value: W.email, type: 'email', autocomplete: 'email', maxlength: 120, oninput: (e) => (W.email = e.target.value) });
     wizardFrame(`${W.month.label} Availability`, 1,
       h('div', {},
-        h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 1 of 4: Hoo are You?'),
+        h('p', { class: 'steplabel' }, 'Hoo are You?'),
         h('label', { class: 'f' }, 'Your name'), name,
         h('label', { class: 'f' }, 'Email'), email,
         PUB.email_enabled ? h('p', { class: 'small muted' }, 'We will email you confirmation, with a link to edit your responses. We’ll email you again when we assign your shift(s), with add-to-calendar links.') : null,
@@ -795,7 +802,6 @@ function renderWizard() {
     const note = h('textarea', { placeholder: 'Optional: anything admins should know? (e.g. “Prefer evenings”, “Happy to lead if needed”)', maxlength: 500, oninput: (e) => (W.note = e.target.value) }, W.note);
     wizardFrame(`${W.month.label} Availability`, 3,
       h('div', {},
-        h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 3 of 4'),
         h('h2', { style: 'font-size:19px;margin:8px 0 0' }, `How many shifts would you like in ${monthShort(W.month.ym)}?`),
         choice,
         h('div', { class: 'reassure' }, W.max
@@ -817,7 +823,7 @@ function renderWizard() {
     } }, picks.length ? 'Submit Availability' : 'Withdraw from this month');
     wizardFrame(`${W.month.label} Availability`, 4,
       h('div', {},
-        h('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Step 4 of 4: check and submit'),
+        h('p', { class: 'steplabel' }, 'Look it over'),
         h('div', { class: 'panel', style: 'background:var(--bg);margin-top:10px' },
           h('b', {}, W.name), h('div', { class: 'small muted' }, W.email),
           h('button', { class: 'btn link small', onclick: () => { W.step = 1; renderWizard(); } }, 'Edit')),
@@ -855,11 +861,12 @@ function renderWizard() {
             h('p', { class: 'small muted', style: 'margin:6px 0 0' }, 'Don’t see it in a few minutes? Check your spam folder. Wrong address? ',
               h('button', { class: 'btn link small', style: 'padding:0', onclick: () => { W.step = 1; renderWizard(); } }, 'Fix it')))
         : null;
-    wizardFrame(W.withdrawn ? 'You’re off the list' : `Thanks, ${W.name.trim().split(/\s+/)[0]}!`, 4,
+    wizardFrame(W.withdrawn ? 'You’re off the list' : `Hoo-ray, thanks ${W.name.trim().split(/\s+/)[0]}!`, 4,
       h('div', {},
+        W.withdrawn ? null : h('div', { class: 'doneicon' }, icon('check')),
         W.withdrawn
           ? h('p', {}, `You won’t be scheduled for ${monthShort(W.month.ym)}. You can sign up again until signups close.`)
-          : h('p', {}, `We’ve got your availability for ${monthShort(W.month.ym)}. Once admins finish the schedule, ${PUB.email_enabled ? 'we’ll email you your shifts.' : 'it’ll appear on this page.'}`),
+          : h('p', {}, h('b', {}, `You’re on the list for ${monthShort(W.month.ym)}.`), ` Once admins finish the schedule, ${PUB.email_enabled ? 'we’ll email you your shifts.' : 'it’ll appear on this page.'}`),
         emailNote,
         (R.emailed || R.via_email) ? null : h('div', { class: 'panel', style: 'background:var(--bg)' },
           h('b', {}, 'Save your personal link'),
@@ -928,7 +935,8 @@ function renderPicker(err) {
   const n = Object.keys(W.picks).length;
   return h('div', {},
     h('div', { class: 'row small', style: 'margin:2px 0 0;gap:4px 10px' },
-      h('span', { class: 'muted' }, 'Step 2 of 4: tap each highlighted day and pick how you could help.'),
+      h('p', { class: 'steplabel', style: 'width:100%' }, 'When can you help?'),
+      h('span', { class: 'muted' }, 'Tap each highlighted day and pick how you could help.'),
       h('details', {}, h('summary', { style: 'padding:0' }, 'What do the roles mean?'),
         h('div', { class: 'legend', style: 'margin:6px 0 4px' }, ROLES.map((r) => h('div', {}, badge(r), h('span', {}, h('b', {}, ROLE[r].name), ROLE[r].desc)))))),
     h('div', { class: 'picker' }, cells),

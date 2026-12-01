@@ -11,6 +11,9 @@
   // The database. No ID needed: Cloudflare creates it on the first deploy.
   "d1_databases": [{ "binding": "DB", "database_name": "shifts" }],
 
+  // Static files (the Nunito font) served straight from public/.
+  "assets": { "directory": "./public" },
+
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
