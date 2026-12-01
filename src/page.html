@@ -1115,7 +1115,7 @@ function showEmailResult(what, r) {
   toast(`${what}. Emailed ${r.sent} ${r.sent === 1 ? 'person' : 'people'}.${r.no_email.length ? ` ${r.no_email.length} had no email.` : ''}`);
 }
 
-let lastShiftInput = { start: '17:00', end: '20:00', label: '' };
+let lastShiftInput = { start: '18:00', end: '22:00', label: '' }; // default for new shifts: 6–10pm
 function shiftEditor(d) {
   const m = d.month;
   const [y, mo] = m.ym.split('-').map(Number);
