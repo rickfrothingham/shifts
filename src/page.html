@@ -1274,7 +1274,10 @@ function renderAdmin() {
 
   parts.push(shiftEditor(d));
   if (m.status !== 'draft') {
-    parts.push(h('h3', {}, m.status === 'open' ? `Shift cards (${d.people.filter((p) => p.responded).length} people so far)` : 'Shift cards'));
+    const anyAssigned = d.assignments.length > 0;
+    parts.push(h('div', { class: 'row', style: 'align-items:baseline' },
+      h('h3', {}, m.status === 'open' ? `Shift cards (${d.people.filter((p) => p.responded).length} people so far)` : 'Shift cards'),
+      h('button', { class: 'btn small', disabled: !anyAssigned, title: anyAssigned ? '' : 'No one is assigned yet', onclick: () => resetCardsSheet(m) }, 'Reset all')));
     if (m.status === 'open') parts.push(h('p', { class: 'small muted', style: 'margin-top:-4px' }, 'You can start assigning while signups are open. Nothing is public until you publish.'));
     parts.push(cardsView(d));
     parts.push(peopleTable(d));
@@ -1581,6 +1584,17 @@ function rowOrder(shiftId, rows, people) {
   const added = rows.filter((r) => !pos.has(r.vid)).sort(cmp);
   AM.order.shifts[shiftId] = [...known, ...added].map((r) => r.vid);
   return [...known, ...added];
+}
+
+function resetCardsSheet(m) {
+  openSheet('Remove all shift assignments and start over?',
+    m.status === 'published' ? h('p', { class: 'small', style: 'color:var(--warn);font-weight:600' }, 'This month is published: the public calendar will show no one on any shift until you assign people again.') : null,
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Cancel'),
+      h('button', { class: 'btn primary', onclick: async () => {
+        closeSheet();
+        try { const r = await api('POST', `/api/admin/months/${m.id}/reset-assignments`); AM.order = null; toast(`Took ${r.removed} off shifts`); loadAdmin(); }
+        catch (x) { toast(x.message); }
+      } }, 'Continue')));
 }
 
 function cardsView(d) {

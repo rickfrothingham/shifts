@@ -1251,6 +1251,20 @@ async function notifyMonth(c, month, onlyVolunteerId = null) {
   return result;
 }
 
+// "Reset all": take everyone off every shift in the month (soft delete, so it stays in the history).
+app.post('/api/admin/months/:id/reset-assignments', async (c) => {
+  const db = c.env.DB;
+  const m = await getMonth(db, parseInt(c.req.param('id'), 10));
+  if (!m) return bad(c, 'Month not found.', 404);
+  const r = await db.prepare(
+    `UPDATE assignments SET removed_at = ?, removed_by = ?
+     WHERE removed_at IS NULL AND shift_id IN (SELECT id FROM shifts WHERE month_id = ?)`
+  ).bind(now(), c.get('admin'), m.id).run();
+  const n = r.meta?.changes ?? 0;
+  await logStmt(db, m.id, c.get('admin'), `Reset the shift cards (took ${n} ${n === 1 ? 'person' : 'people'} off shifts)`).run();
+  return c.json({ ok: true, removed: n });
+});
+
 app.post('/api/admin/months/:id/notify', async (c) => {
   const m = await getMonth(c.env.DB, parseInt(c.req.param('id'), 10));
   if (!m) return bad(c, 'Month not found.', 404);
