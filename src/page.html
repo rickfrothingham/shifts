@@ -310,7 +310,7 @@ const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k
 
 const ROLES = ['lead', 'full', 'partial', 'shadow'];
 const ROLE = {
-  lead:    { icon: 'tooth',  name: 'Shift Lead',    desc: 'Responsible for set up, shut down, and coordinating with others on the shift.' },
+  lead:    { icon: 'tooth',  name: 'Shift Lead',    desc: 'One per shift, responsible for set up, shut down, and coordinating with other roles. If you select this you might be assigned to Full Shift instead.' },
   full:    { icon: 'check', name: 'Full Shift',    desc: 'There to support the whole shift.' },
   partial: { icon: 'check', name: 'Partial Shift', desc: 'There for part of the shift (say which part).' },
   shadow:  { icon: 'eye',   name: 'Shadowing',     desc: 'There to watch and learn, not responsible for anything!' },
