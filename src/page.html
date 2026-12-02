@@ -1520,19 +1520,27 @@ function emailPanel(d) {
   if (!e.enabled) return h('div', { class: 'small muted', style: 'width:100%' }, 'Emails aren’t set up yet, so nobody is emailed about their shifts.');
   const due = e.due.filter((p) => p.has_email);
   const noEmail = e.due.filter((p) => !p.has_email);
-  if (!due.length && !noEmail.length) return h('div', { class: 'small', style: 'width:100%;color:var(--ok);font-weight:600' }, '✓ Everyone on a shift has been emailed their current shifts.');
+  if (!due.length && !noEmail.length) return h('div', { class: 'small', style: 'width:100%;color:var(--ok);font-weight:600' }, '✓ No pending email updates.');
   const send = async (ev) => {
     ev.target.disabled = true;
     try { showEmailResult('Done', await api('POST', `/api/admin/months/${d.month.id}/notify`, {})); loadAdmin(); }
+    catch (x) { toast(x.message); ev.target.disabled = false; }
+  };
+  const clear = async (ev) => {
+    ev.target.disabled = true;
+    try { const r = await api('POST', `/api/admin/months/${d.month.id}/mark-notified`, {}); toast(`Cleared ${r.cleared}. No emails sent.`); loadAdmin(); }
     catch (x) { toast(x.message); ev.target.disabled = false; }
   };
   return h('div', { class: 'panel', style: 'width:100%;border:2px solid var(--soon)' },
     due.length ? [
       h('b', {}, `${due.length} ${due.length === 1 ? 'person hasn’t' : 'people haven’t'} been emailed about changes`),
       h('div', { class: 'small muted', style: 'margin:4px 0 8px' }, due.map((p) => `${p.name} (${KIND_TEXT[p.kind]})`).join(', ')),
-      h('button', { class: 'btn primary small', onclick: send }, `Email ${due.length === 1 ? 'them' : 'all ' + due.length} now`),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn primary small', onclick: send }, `Email ${due.length === 1 ? 'them' : 'all ' + due.length} now`),
+        h('button', { class: 'btn small', onclick: clear }, 'Clear notification without sending')),
       h('div', { class: 'small muted', style: 'margin-top:6px' }, 'Finish your changes first, then send once, so people get one email instead of several.')] : null,
-    noEmail.length ? h('div', { class: 'small', style: 'margin-top:8px' }, `No email address for ${noEmail.map((p) => p.name).join(', ')}. Let them know directly.`) : null,
+    noEmail.length ? h('div', { class: 'small', style: 'margin-top:8px' }, `No email address for ${noEmail.map((p) => p.name).join(', ')}. Let them know directly.`,
+      due.length ? null : h('div', { style: 'margin-top:6px' }, h('button', { class: 'btn small', onclick: clear }, 'Clear notification'))) : null,
     e.last_failure ? h('div', { class: 'small', style: 'margin-top:8px;color:var(--warn)' }, `Last send failed: ${e.last_failure.error}`) : null);
 }
 function showEmailResult(what, r) {

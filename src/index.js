@@ -1349,6 +1349,24 @@ async function notifyMonth(c, month, onlyVolunteerId = null) {
   return result;
 }
 
+// "Clear without sending": treat everyone currently due an update as told, without emailing.
+// Their next email (if any) only goes out for changes made after this.
+app.post('/api/admin/months/:id/mark-notified', async (c) => {
+  const db = c.env.DB;
+  const m = await getMonth(db, parseInt(c.req.param('id'), 10));
+  if (!m) return bad(c, 'Month not found.', 404);
+  const due = await notifyState(db, m.id);
+  if (!due.length) return c.json({ ok: true, cleared: 0 });
+  const t = now();
+  await db.batch([
+    ...due.map((p) => db.prepare(
+      'INSERT INTO notified (month_id, volunteer_id, summary, at) VALUES (?, ?, ?, ?) ON CONFLICT(month_id, volunteer_id) DO UPDATE SET summary = excluded.summary, at = excluded.at'
+    ).bind(m.id, p.volunteer_id, p.summary, t)),
+    logStmt(db, m.id, c.get('admin'), `Cleared ${due.length} pending email update${due.length === 1 ? '' : 's'} without sending (${due.map((p) => p.name).join(', ')})`),
+  ]);
+  return c.json({ ok: true, cleared: due.length });
+});
+
 // "Reset all": take everyone off every shift in the month (soft delete, so it stays in the history).
 app.post('/api/admin/months/:id/reset-assignments', async (c) => {
   const db = c.env.DB;
