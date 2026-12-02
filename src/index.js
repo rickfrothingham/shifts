@@ -655,7 +655,7 @@ app.get('/api/public', async (c) => {
       `SELECT a.shift_id FROM assignments a WHERE a.volunteer_id = ? AND a.removed_at IS NULL`).bind(v.id).all()).results.map((r) => r.shift_id);
     const crew = await crewOf(db, mineIds);
     const mine = (await db.prepare(
-      `SELECT a.id, a.role, a.detail, a.dropout_at, s.id AS shift_id, s.date, s.start_time, s.end_time, s.label
+      `SELECT a.id, a.role, a.detail, a.dropout_at, a.vnote, s.id AS shift_id, s.date, s.start_time, s.end_time, s.label
        FROM assignments a JOIN shifts s ON s.id = a.shift_id JOIN months m ON m.id = s.month_id
        WHERE a.volunteer_id = ? AND a.removed_at IS NULL AND s.deleted_at IS NULL AND s.running = 1
          AND m.status = 'published' AND m.deleted_at IS NULL AND s.date >= ?
@@ -668,7 +668,7 @@ app.get('/api/public', async (c) => {
         availability: avail.filter((a) => a.response_id === r.id).map((a) => ({ shift_id: a.shift_id, role: a.role, detail: a.detail })),
       }])),
       shifts: mine.map((a) => ({
-        assignment_id: a.id, role: a.role, detail: a.detail, dropped: !!a.dropout_at,
+        assignment_id: a.id, role: a.role, detail: a.detail, dropped: !!a.dropout_at, note: a.vnote || '',
         shift_id: a.shift_id, date: a.date, start: a.start_time, end: a.end_time, label: a.label,
         // Everyone else on this shift, with full names and phones: only ever sent to people on it.
         crew: (crew[a.shift_id] || []).filter((x) => x.volunteer_id !== v.id).map(({ name, role, detail, phone }) => ({ name, role, detail, phone })),
@@ -936,26 +936,47 @@ app.post('/api/shifts/:id/join', async (c) => {
   return c.json({ ok: true, token: newToken, emailed, email: v.email });
 });
 
-// "Add a note" about a shift you're on: doesn't change the assignment, just tells admins.
-// New notes are added under earlier ones (each with its date); admins clear them once handled.
-app.post('/api/assignments/:id/note', async (c) => {
-  const db = c.env.DB;
+// Notes about a shift you're on: they don't change the assignment, they just tell admins.
+// "Add a note" adds to any note already there; the shift tile lets them edit or remove it.
+async function myAssignment(c) {
   const v = await volunteerFromToken(c);
-  if (!v) return bad(c, 'We couldn’t tell who you are on this device. Please use your personal link.', 401);
-  const b = await c.req.json().catch(() => ({}));
-  const note = str(b.note, 300);
-  if (!note) return bad(c, 'Write your note in the box first.');
-  const a = await db.prepare(
+  if (!v) return { err: bad(c, 'We couldn’t tell who you are on this device. Please use your personal link.', 401) };
+  const a = await c.env.DB.prepare(
     `SELECT a.*, s.date, s.start_time, s.month_id FROM assignments a JOIN shifts s ON s.id = a.shift_id
      WHERE a.id = ? AND a.removed_at IS NULL`
   ).bind(parseInt(c.req.param('id'), 10)).first();
-  if (!a || a.volunteer_id !== v.id) return bad(c, 'Shift not found.', 404);
-  if ((a.vnote || '').length > 3000) return bad(c, 'There are already several notes on this shift. Please contact an admin directly.');
-  const stamp = new Date().toLocaleDateString('en-US', { timeZone: tz(c), month: 'short', day: 'numeric' });
-  const all = (a.vnote ? a.vnote + '\n' : '') + `${stamp}: ${note}`;
+  if (!a || a.volunteer_id !== v.id) return { err: bad(c, 'Shift not found.', 404) };
+  return { v, a };
+}
+
+app.post('/api/assignments/:id/note', async (c) => {
+  const db = c.env.DB;
+  const { v, a, err } = await myAssignment(c);
+  if (err) return err;
+  const b = await c.req.json().catch(() => ({}));
+  const note = str(b.note, 300);
+  if (!note) return bad(c, 'Write your note in the box first.');
+  const all = (a.vnote ? a.vnote + '\n' : '') + note;
+  if (all.length > 1000) return bad(c, 'That’s a lot of notes on one shift. Please edit your note, or contact an admin directly.');
   await db.batch([
     db.prepare('UPDATE assignments SET vnote = ?, vnote_at = ? WHERE id = ?').bind(all, now(), a.id),
     logStmt(db, a.month_id, v.name, `${v.name} added a note about ${dayLabel(a.date)} ${timeLabel(a.start_time)}: “${note}”`),
+  ]);
+  return c.json({ ok: true });
+});
+
+// Edit (or, with an empty note, remove) your note.
+app.put('/api/assignments/:id/note', async (c) => {
+  const db = c.env.DB;
+  const { v, a, err } = await myAssignment(c);
+  if (err) return err;
+  const b = await c.req.json().catch(() => ({}));
+  const note = str(b.note, 1000);
+  await db.batch([
+    db.prepare('UPDATE assignments SET vnote = ?, vnote_at = ? WHERE id = ?').bind(note, note ? now() : null, a.id),
+    logStmt(db, a.month_id, v.name, note
+      ? `${v.name} edited their note about ${dayLabel(a.date)} ${timeLabel(a.start_time)}: “${note}”`
+      : `${v.name} removed their note about ${dayLabel(a.date)} ${timeLabel(a.start_time)}`),
   ]);
   return c.json({ ok: true });
 });
