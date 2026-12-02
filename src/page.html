@@ -253,6 +253,10 @@
   .cand.maxed:not(.on) { opacity: .38; }
   .cand.over .cnt { color: var(--soon); font-weight: 700; }
   .cand.dropped .nm { text-decoration: line-through; }
+  .dropnote.vnote { border-left-color: var(--brand); }
+  .vnote-text { white-space: pre-wrap; margin-top: 2px; }
+  .actions.wrap3 { flex-wrap: wrap; }
+  .actions.wrap3 .btn { flex: 1 1 auto; white-space: nowrap; padding: 12px 14px; }
   .dropnote { background: var(--panel); border-left: 3px solid var(--warn); border-radius: 8px; padding: 8px; font-size: 13px; margin: 2px 0 6px 30px; }
   div.cand { cursor: default; }
   .cardlist { margin-top: 8px; }
@@ -483,7 +487,7 @@ function renderPublic() {
           : h('div', { class: 'row', style: 'margin-top:8px' },
               h('button', { class: 'btn small', onclick: () => { const mm = PUB.published.find((x) => x.shifts.some((y) => y.id === s.shift_id)); if (mm) openDaySheet(mm, s.date); } }, 'Who’s on it'),
               h('button', { class: 'btn small', onclick: () => addToCalendar(s) }, 'Add to my calendar'),
-              h('button', { class: 'btn small danger', onclick: () => dropout(s, false) }, 'Can’t make it'))
+              h('button', { class: 'btn small danger', onclick: () => dropout(s, false) }, 'Edit/cancel shift'))
       )))
     ));
   }
@@ -498,6 +502,10 @@ function renderPublic() {
 
   // Published months
   const myShiftIds = new Set(d.me ? d.me.shifts.filter((x) => !x.dropped).map((x) => x.shift_id) : []);
+  // Unrecognized visitor looking at a published calendar: offer their link right above it.
+  const linkOnTop = !d.me && d.email_enabled && d.published.length > 0;
+  if (linkOnTop) parts.push(h('p', { class: 'small narrow', style: 'text-align:center;margin:18px auto 0' },
+    'Already signed up? ', h('button', { class: 'btn link small', onclick: sendLinkSheet }, 'Email me my link'), ' to see your shifts or request changes.'));
   for (const m of d.published) parts.push(renderPublishedMonth(m, d.today, myShiftIds));
 
   if (signupSection && !signupsOpen) parts.push(signupSection);
@@ -531,7 +539,7 @@ function renderPublic() {
       `This device remembers you as ${d.me.name}. `,
       d.email_enabled ? null : [h('button', { class: 'btn link small', onclick: showMyLink }, 'My personal link'), ' · '],
       h('button', { class: 'btn link small', onclick: forgetMe }, 'Not you?')));
-  } else if (d.email_enabled) {
+  } else if (d.email_enabled && !linkOnTop) {
     parts.push(h('p', { class: 'small muted narrow', style: 'text-align:center;margin-top:20px' },
       'Already signed up? ', h('button', { class: 'btn link small', onclick: sendLinkSheet }, 'Email me my link'), ' to see your shifts or change your answers.'));
   }
@@ -658,7 +666,7 @@ function openDaySheet(month, ymd) {
           : h('div', { class: 'nobody' }, 'No one else yet.'),
         my.dropped ? null : h('div', { class: 'row', style: 'margin-top:10px' },
           h('button', { class: 'btn small', onclick: () => addToCalendar(my) }, 'Add to my calendar'),
-          h('button', { class: 'btn small danger', onclick: () => dropout(my, false) }, 'Can’t make it')));
+          h('button', { class: 'btn small danger', onclick: () => dropout(my, false) }, 'Edit/cancel shift')));
     }
     return h('div', { class: 'pshift' }, head,
       s.people.length ? s.people.map((p) => h('div', { class: 'person' }, badge(p.role), h('span', {}, p.name), h('span', { class: 'detail' }, ROLE[p.role].name + (p.detail ? `: ${p.detail}` : ''))))
@@ -810,14 +818,22 @@ function dropout(s, undo) {
   const lead = s.role === 'lead' ? null : (s.crew || []).find((x) => x.role === 'lead');
   const leadLine = s.role === 'lead'
     ? h('p', {}, 'Please contact an admin to help find a replacement shift lead.')
-    : lead ? h('p', {}, 'Please contact your shift lead to let them know: ', h('b', {}, lead.name),
+    : lead ? h('p', {}, 'Please contact your shift lead: ', h('b', {}, lead.name),
       lead.phone ? [', ', h('a', { href: `tel:${lead.phone.replace(/[^0-9+]/g, '')}` }, lead.phone)] : null) : null;
-  openSheet('Can’t make it?',
+  openSheet('Need to request a change?',
     h('p', {}, `${fmtDayLong(s.date)}, ${shiftTitle(s)}`),
     leadLine,
-    s.role === 'lead' ? null : h('p', { class: 'small muted' }, `We’ll${leadLine ? ' also' : ''} let the admins know so they can adjust the schedule. Thanks for telling us!`),
+    h('p', { class: 'small muted' }, `We’ll${leadLine ? ' also' : ''} let the admins know so they can adjust the schedule if needed. Thanks for telling us!`),
     note, err,
-    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Never mind'),
+    h('div', { class: 'actions wrap3' }, h('button', { class: 'btn', onclick: closeSheet }, 'Never mind'),
+      // Add a note: tells admins something without changing the assignment.
+      h('button', { class: 'btn', onclick: async (e) => {
+        err.textContent = '';
+        if (!note.value.trim()) { err.textContent = 'Write your note in the box first.'; note.focus(); return; }
+        e.target.disabled = true;
+        try { await api('POST', `/api/assignments/${s.assignment_id}/note`, { note: note.value }); closeSheet(); toast('Thanks! Your note was sent to the admins.'); }
+        catch (x) { err.textContent = x.message; e.target.disabled = false; }
+      } }, 'Add a note'),
       h('button', { class: 'btn primary', onclick: async (e) => {
         e.target.disabled = true;
         try { await api('POST', `/api/assignments/${s.assignment_id}/dropout`, { note: note.value }); closeSheet(); toast('Admins have been told'); loadPublic(); }
@@ -1145,9 +1161,10 @@ for (const b of document.querySelectorAll('#viewToggle button')) b.addEventListe
 
 function renderHeader() {
   $('#viewToggle').hidden = !ADMIN;
-  $('#adminBtn').textContent = ADMIN ? 'Log out' : 'Admin';
+  // Admins stay signed in; the Schedule / Admin switch replaces the Admin button.
+  $('#adminBtn').hidden = ADMIN;
 }
-$('#adminBtn').addEventListener('click', () => (ADMIN ? logout() : loginSheet()));
+$('#adminBtn').addEventListener('click', () => loginSheet());
 $('#helpBtn').addEventListener('click', () => feedbackSheet());
 
 // ---------- help / feedback ----------
@@ -1193,11 +1210,6 @@ function loginSheet() {
     h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'submit' }, 'Log in'))));
   setTimeout(() => (savedName ? pw : name).focus(), 50);
 }
-async function logout() {
-  try { await api('POST', '/api/admin/logout', {}); } catch {}
-  ADMIN = null; renderHeader(); setView('public');
-}
-
 function adminError(msg) {
   put($('#adminView'), h('div', { class: 'empty' }, h('b', { style: 'display:block;font-size:18px;color:var(--ink);margin-bottom:8px' }, 'The admin page couldn’t load'),
     h('div', {}, msg), h('button', { class: 'btn primary', style: 'margin-top:14px', onclick: loadAdmin }, 'Try again')));
@@ -1342,9 +1354,11 @@ function stageActions(d) {
         h('button', { class: 'btn primary', disabled: !running.length, onclick: () => reviewSheet(d, () => setStatus('published')) }, 'Review and Publish →')));
   } else {
     const drops = d.assignments.filter((a) => a.dropped).length;
+    const notes = d.assignments.filter((a) => a.note).length;
     put(bar,
       h('span', { class: 'small muted' }, 'Live on the public page. Changes you make below show up right away.'),
       drops ? h('span', { class: 'pill red' }, `${drops} can’t make it`) : null,
+      notes ? h('span', { class: 'pill amber' }, `${notes} note${notes === 1 ? '' : 's'} from volunteers`) : null,
       emailPanel(d),
       h('div', { class: 'row', style: 'width:100%' }, h('span', { class: 'spacer' }),
         h('button', { class: 'btn link small', onclick: () => confirmSheet('Unpublish?', 'The schedule will disappear from the public page and calendar feed until you publish again.', 'Unpublish', () => setStatus('scheduling')) }, 'Unpublish')));
@@ -1695,8 +1709,11 @@ function candRow(d, s, r, p, count, lead) {
       h('span', { class: 'opts' },
         h('button', { class: `opt ${role}` + (on ? ' on' : ''), title: on ? 'Take off this shift' : `Assign as ${ROLE[role].name}`, onclick: () => (on ? unassign() : assignAs(role)) }, badge(role), OPT_LABEL[role])));
   }
-  if (!dropped) return row;
-  return h('div', {}, row, h('div', { class: 'dropnote' },
+  const vnote = r.asg && r.asg.note ? h('div', { class: 'dropnote vnote' },
+    h('b', {}, 'Note from ' + p.name.split(/\s+/)[0]), h('div', { class: 'vnote-text' }, r.asg.note),
+    h('div', { class: 'row', style: 'margin-top:4px' }, h('button', { class: 'btn small', onclick: () => run(() => api('PATCH', `/api/admin/assignments/${r.asg.id}`, { clear_note: true })) }, 'Clear note'))) : null;
+  if (!dropped) return vnote ? h('div', {}, row, vnote) : row;
+  return h('div', {}, row, vnote, h('div', { class: 'dropnote' },
     h('b', {}, 'Can’t make it anymore'), r.asg.dropout_note ? `: “${r.asg.dropout_note}”` : '',
     h('div', { class: 'row', style: 'margin-top:4px' },
       h('button', { class: 'btn small', onclick: unassign }, 'Take off shift'),

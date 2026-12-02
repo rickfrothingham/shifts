@@ -178,6 +178,11 @@ const MIGRATIONS = [
   [
     `ALTER TABLE assignments ADD COLUMN self_joined INTEGER NOT NULL DEFAULT 0`,
   ],
+  // 5: notes volunteers send about a shift they're on ("Add a note"), shown to admins on the card
+  [
+    `ALTER TABLE assignments ADD COLUMN vnote TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE assignments ADD COLUMN vnote_at TEXT`,
+  ],
 ];
 
 let schemaReady = null;
@@ -440,7 +445,7 @@ async function shiftsOf(db, monthIds, { runningOnly = false } = {}) {
 }
 async function liveAssignments(db, shiftIds) {
   if (!shiftIds.length) return [];
-  const q = `SELECT a.id, a.shift_id, a.volunteer_id, a.role, a.detail, a.dropout_at, a.dropout_note, a.assigned_by, a.self_joined, v.name
+  const q = `SELECT a.id, a.shift_id, a.volunteer_id, a.role, a.detail, a.dropout_at, a.dropout_note, a.assigned_by, a.self_joined, a.vnote, a.vnote_at, v.name
              FROM assignments a JOIN volunteers v ON v.id = a.volunteer_id
              WHERE a.removed_at IS NULL AND v.deleted_at IS NULL AND a.shift_id IN (${shiftIds.map(() => '?').join(',')})
              ORDER BY a.id`;
@@ -931,6 +936,30 @@ app.post('/api/shifts/:id/join', async (c) => {
   return c.json({ ok: true, token: newToken, emailed, email: v.email });
 });
 
+// "Add a note" about a shift you're on: doesn't change the assignment, just tells admins.
+// New notes are added under earlier ones (each with its date); admins clear them once handled.
+app.post('/api/assignments/:id/note', async (c) => {
+  const db = c.env.DB;
+  const v = await volunteerFromToken(c);
+  if (!v) return bad(c, 'We couldn’t tell who you are on this device. Please use your personal link.', 401);
+  const b = await c.req.json().catch(() => ({}));
+  const note = str(b.note, 300);
+  if (!note) return bad(c, 'Write your note in the box first.');
+  const a = await db.prepare(
+    `SELECT a.*, s.date, s.start_time, s.month_id FROM assignments a JOIN shifts s ON s.id = a.shift_id
+     WHERE a.id = ? AND a.removed_at IS NULL`
+  ).bind(parseInt(c.req.param('id'), 10)).first();
+  if (!a || a.volunteer_id !== v.id) return bad(c, 'Shift not found.', 404);
+  if ((a.vnote || '').length > 3000) return bad(c, 'There are already several notes on this shift. Please contact an admin directly.');
+  const stamp = new Date().toLocaleDateString('en-US', { timeZone: tz(c), month: 'short', day: 'numeric' });
+  const all = (a.vnote ? a.vnote + '\n' : '') + `${stamp}: ${note}`;
+  await db.batch([
+    db.prepare('UPDATE assignments SET vnote = ?, vnote_at = ? WHERE id = ?').bind(all, now(), a.id),
+    logStmt(db, a.month_id, v.name, `${v.name} added a note about ${dayLabel(a.date)} ${timeLabel(a.start_time)}: “${note}”`),
+  ]);
+  return c.json({ ok: true });
+});
+
 // "Can't make it anymore" on an assigned, upcoming shift.
 app.post('/api/assignments/:id/dropout', async (c) => {
   const db = c.env.DB;
@@ -1371,7 +1400,7 @@ app.get('/api/admin/months/:id', async (c) => {
     availability: avail.map((a) => ({ volunteer_id: respById[a.response_id].volunteer_id, shift_id: a.shift_id, role: a.role, detail: a.detail })),
     assignments: assigns.map((a) => ({
       id: a.id, shift_id: a.shift_id, volunteer_id: a.volunteer_id, role: a.role, detail: a.detail,
-      dropped: !!a.dropout_at, dropout_note: a.dropout_note, assigned_by: a.assigned_by, self: !!a.self_joined,
+      dropped: !!a.dropout_at, dropout_note: a.dropout_note, assigned_by: a.assigned_by, self: !!a.self_joined, note: a.vnote, note_at: a.vnote_at,
     })),
     log,
     email,
@@ -1506,6 +1535,10 @@ app.patch('/api/admin/assignments/:id', async (c) => {
     }
     stmts.push(db.prepare('UPDATE assignments SET role = ?, detail = ? WHERE id = ?').bind(b.role, b.role === 'partial' ? str(b.detail ?? a.detail, 120) : '', a.id));
     stmts.push(logStmt(db, a.month_id, c.get('admin'), `${a.name} on ${dayLabel(a.date)} ${timeLabel(a.start_time)}: now ${ROLE_NAMES[b.role]}`));
+  }
+  if (b.clear_note === true && a.vnote) {
+    stmts.push(db.prepare("UPDATE assignments SET vnote = '', vnote_at = NULL WHERE id = ?").bind(a.id));
+    stmts.push(logStmt(db, a.month_id, c.get('admin'), `Cleared ${a.name}’s note on ${dayLabel(a.date)} ${timeLabel(a.start_time)}`));
   }
   if (b.keep === true && a.dropout_at) {
     if ((b.role || a.role) === 'lead') { const o = await otherLead(db, a.shift_id, a.id); if (o) return leadTaken(c, o); }
