@@ -1168,7 +1168,7 @@ async function notifyMonth(c, month) {
             ? `Hi ${firstName(p.name)}, thanks for signing up! Here ${n === 1 ? 'is your shift' : `are your ${n} shifts`}:`
             : `Hi ${firstName(p.name)}, the schedule was updated. Here ${n === 1 ? 'is your shift' : `are your ${n} shifts`} now:`],
           list,
-          button: { text: 'See the schedule or tell us you can’t make it', href: link },
+          button: { text: 'View the full calendar and your shift details', href: link },
         });
     const subject = p.kind === 'removed' ? `You’re no longer scheduled in ${ml}` : p.kind === 'new' ? `Your ${ml} shifts` : `Update: your ${ml} shifts`;
     msgs.push({ to: p.email, subject, ...body, volunteer_id: p.volunteer_id, month_id: month.id, kind: 'shifts-' + p.kind, _p: p });
