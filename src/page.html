@@ -1392,6 +1392,9 @@ function scheduleIssues(d) {
     for (const s of ss) (wk[weekOf(s.date)] ||= new Set()).add(s.date);
     for (const days of Object.values(wk)) if (days.size > 1) weeks.push(`${name(vid)}: ${[...days].sort().map(fmtDay).join(', ')}`);
   }
+  add(med, 'Shifts with more than 1 person shadowing', running
+    .map((s) => [s, on.filter((a) => a.shift_id === s.id && a.role === 'shadow').length])
+    .filter(([, n]) => n > 1).map(([s, n]) => `${when(s)}: ${n} shadowing`));
   add(med, 'Shifts where everyone besides the lead is Partial', running.filter((s) => {
     const here = on.filter((a) => a.shift_id === s.id && a.role !== 'shadow');
     const rest = here.filter((a) => a.role !== 'lead');
