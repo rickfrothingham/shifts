@@ -515,7 +515,7 @@ function renderPublic() {
   // Unrecognized visitor looking at a published calendar: offer their link right above it.
   const linkOnTop = !d.me && d.email_enabled && d.published.length > 0;
   if (linkOnTop) parts.push(h('p', { class: 'small narrow', style: 'text-align:center;margin:18px auto 0' },
-    'Already signed up? ', h('button', { class: 'btn link small', onclick: sendLinkSheet }, 'Email me my link'), ' to see your shifts or request changes.'));
+    'Already signed up? ', h('button', { class: 'btn link small', onclick: () => sendLinkSheet('shifts') }, 'Email me my link'), ' to see your shifts or request changes.'));
   for (const m of d.published) parts.push(renderPublishedMonth(m, d.today, myShiftIds));
 
   if (signupSection && !signupsOpen) parts.push(signupSection);
@@ -551,7 +551,7 @@ function renderPublic() {
       h('button', { class: 'btn link small', onclick: forgetMe }, 'Not you?')));
   } else if (d.email_enabled && !linkOnTop) {
     parts.push(h('p', { class: 'small muted narrow', style: 'text-align:center;margin-top:20px' },
-      'Already signed up? ', h('button', { class: 'btn link small', onclick: sendLinkSheet }, 'Email me my link'), ' to see your shifts or change your answers.'));
+      'Already signed up? ', h('button', { class: 'btn link small', onclick: () => sendLinkSheet('availability') }, 'Email me my link'), ' to see your shifts or change your answers.'));
   }
 
   put($('#publicView'), parts);
@@ -717,7 +717,7 @@ function renderJoin() {
       if (!J.name.trim()) { err.textContent = 'Please enter your name.'; return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(J.email.trim())) { err.textContent = 'Please enter your email.'; return; }
       try {
-        const r = await api('POST', '/api/signup/check-email', { email: J.email.trim() });
+        const r = await api('POST', '/api/signup/check-email', { email: J.email.trim(), purpose: 'shifts' });
         if (r.known) { J.known = r; J.step = 'known'; } else J.step = 2;
         renderJoin();
       } catch (x) { err.textContent = x.message; }
@@ -737,7 +737,8 @@ function renderJoin() {
       h('p', {}, 'Looks like you’ve signed up before with ', h('b', {}, J.email.trim()), '.'),
       h('div', { class: 'panel', style: 'background:var(--bg)' },
         h('p', { style: 'margin:0' }, r.emailed ? 'We’ve just emailed you your personal link.' : r.limited ? 'We’ve already emailed you your personal link recently.' : 'Use “Email me my link” at the bottom of the page to get your personal link.'),
-        h('p', { class: 'small muted', style: 'margin:6px 0 0' }, 'Open it on this phone or computer, then tap this shift again to join. Not there in a few minutes? Check your spam folder.')),
+        h('p', { style: 'margin:8px 0 0' }, h('b', {}, 'To join this shift: '), 'open the link in that email first, then tap “Join this shift” again.'),
+        h('p', { class: 'small muted', style: 'margin:6px 0 0' }, 'Open it on this phone or computer. Not there in a few minutes? Check your spam folder.')),
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: closeSheet }, 'OK')));
     return;
   }
@@ -785,14 +786,14 @@ function showMyLink() {
     h('p', { class: 'small muted' }, 'Open this link on any phone or computer to see your shifts and change your answers. Keep it to yourself: anyone with it can change your signups.'),
     h('div', { class: 'linkbox' }, h('input', { value: link, readonly: true, onfocus: (e) => e.target.select() }), h('button', { class: 'btn small', onclick: () => copy(link) }, 'Copy')));
 }
-function sendLinkSheet() {
+function sendLinkSheet(purpose = 'availability') {
   const email = h('input', { type: 'email', autocomplete: 'email', placeholder: 'you@example.com', maxlength: 120 });
   const err = h('div', { class: 'err' });
   const go = async (e) => {
     e.preventDefault(); err.textContent = '';
     const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
     try {
-      await api('POST', '/api/me/send-link', { email: email.value.trim() });
+      await api('POST', '/api/me/send-link', { email: email.value.trim(), purpose });
       openSheet('Check your email',
         h('p', {}, 'If ', h('b', {}, email.value.trim()), ' is signed up, we’ve sent it a link. Open it on this phone or computer.'),
         h('p', { class: 'small muted' }, 'Nothing after a few minutes? Check your spam folder, or make sure it’s the email you signed up with.'),

@@ -846,7 +846,8 @@ async function signupEmail(c, v, month, picks, maxShifts, withdrawn) {
 }
 
 // Sending someone their personal link, rate-limited. Returns 'sent' | 'limited' | 'unknown'.
-async function sendLinkTo(c, email) {
+// purpose: 'shifts' once the schedule is out (see and edit your shifts); otherwise 'availability'.
+async function sendLinkTo(c, email, purpose = 'availability') {
   const db = c.env.DB;
   const ip = clientIp(c);
   const hourAgo = new Date(Date.now() - 3600e3).toISOString();
@@ -862,8 +863,10 @@ async function sendLinkTo(c, email) {
   const link = await newLink(c, v.id);
   const body = emailBody(c, {
     heading: 'Here’s your link',
-    paras: [`Hi ${firstName(v.name)}, use this button to see your shifts and change your availability. It works on any phone or computer.`],
-    button: { text: 'See my availability', href: link },
+    paras: [purpose === 'shifts'
+      ? `Hi ${firstName(v.name)}, use this button to see and edit your shifts. It works on any phone or computer.`
+      : `Hi ${firstName(v.name)}, use this button to see your shifts and change your availability. It works on any phone or computer.`],
+    button: { text: purpose === 'shifts' ? 'See my shifts' : 'See my availability', href: link },
     footer: 'You’re getting this because someone asked for your link on the shifts page. If that wasn’t you, you can ignore this email.',
   });
   await sendEmails(c, [{ to: v.email, subject: `Your link for ${c.env.SITE_TITLE || 'shifts'}`, ...body, volunteer_id: v.id, kind: 'link' }]);
@@ -877,7 +880,7 @@ app.post('/api/me/send-link', async (c) => {
   const b = await c.req.json().catch(() => ({}));
   const email = str(b.email, 120).toLowerCase();
   if (!validEmail(email)) return bad(c, 'That email address doesn’t look right.');
-  const r = await sendLinkTo(c, email);
+  const r = await sendLinkTo(c, email, b.purpose === 'shifts' ? 'shifts' : 'availability');
   if (r === 'limited') return bad(c, 'We’ve sent a few links already. Please check your inbox (and spam folder), or try again in an hour.', 429);
   // Same answer either way.
   return c.json({ ok: true });
@@ -893,7 +896,7 @@ app.post('/api/signup/check-email', async (c) => {
   if (!emailOn(c.env) || !validEmail(email)) return c.json({ known: false });
   const known = await db.prepare('SELECT id FROM volunteers WHERE lower(email) = ? AND deleted_at IS NULL LIMIT 1').bind(email).first();
   if (!known) return c.json({ known: false });
-  const r = await sendLinkTo(c, email);
+  const r = await sendLinkTo(c, email, b.purpose === 'shifts' ? 'shifts' : 'availability');
   return c.json({ known: true, emailed: r === 'sent', limited: r === 'limited' });
 });
 
@@ -930,7 +933,7 @@ app.post('/api/shifts/:id/join', async (c) => {
     if (!validEmail(email)) return bad(c, 'That email address doesn’t look right.');
     const prior = await db.prepare('SELECT id FROM volunteers WHERE lower(email) = lower(?) AND deleted_at IS NULL LIMIT 1').bind(email).first();
     if (prior) {
-      const r = emailOn(c.env) ? await sendLinkTo(c, email.toLowerCase()) : 'off';
+      const r = emailOn(c.env) ? await sendLinkTo(c, email.toLowerCase(), 'shifts') : 'off';
       return c.json({ known: true, emailed: r === 'sent', limited: r === 'limited' });
     }
     if (!phone) return bad(c, 'Please enter your phone number.');
