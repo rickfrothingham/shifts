@@ -458,7 +458,7 @@ const roleOrder = (r) => ROLES.indexOf(r);
 async function crewOf(db, shiftIds) {
   if (!shiftIds.length) return {};
   const rows = (await db.prepare(
-    `SELECT a.shift_id, a.volunteer_id, a.role, a.detail, v.name, v.phone
+    `SELECT a.shift_id, a.volunteer_id, a.role, a.detail, a.vnote, v.name, v.phone
      FROM assignments a JOIN volunteers v ON v.id = a.volunteer_id
      WHERE a.removed_at IS NULL AND a.dropout_at IS NULL AND v.deleted_at IS NULL
        AND a.shift_id IN (${shiftIds.map(() => '?').join(',')})`
@@ -671,7 +671,8 @@ app.get('/api/public', async (c) => {
         assignment_id: a.id, role: a.role, detail: a.detail, dropped: !!a.dropout_at, note: a.vnote || '',
         shift_id: a.shift_id, date: a.date, start: a.start_time, end: a.end_time, label: a.label,
         // Everyone else on this shift, with full names and phones: only ever sent to people on it.
-        crew: (crew[a.shift_id] || []).filter((x) => x.volunteer_id !== v.id).map(({ name, role, detail, phone }) => ({ name, role, detail, phone })),
+        // ...and the notes they've left for the shift.
+        crew: (crew[a.shift_id] || []).filter((x) => x.volunteer_id !== v.id).map(({ name, role, detail, phone, vnote }) => ({ name, role, detail, phone, note: vnote || '' })),
       })),
     };
   }

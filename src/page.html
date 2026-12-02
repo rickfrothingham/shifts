@@ -254,6 +254,7 @@
   .cand.over .cnt { color: var(--soon); font-weight: 700; }
   .cand.dropped .nm { text-decoration: line-through; }
   .mynote { background: var(--panel); border-left: 3px solid var(--brand); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
+  .crewnote { font-size: 13px; white-space: pre-wrap; background: var(--panel); border-radius: 6px; padding: 4px 8px; margin-top: 4px; }
   .mynote-text { white-space: pre-wrap; font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
   .mynote .row .btn.link { padding-left: 0; }
   .dropnote.vnote { border-left-color: var(--brand); }
@@ -667,7 +668,8 @@ function openDaySheet(month, ymd) {
         h('div', { class: 'small muted', style: 'font-weight:600;margin-bottom:4px' }, 'Also on this shift'),
         my.crew.length ? my.crew.map((c) => h('div', { class: 'person', style: 'align-items:flex-start' }, badge(c.role),
           h('span', {}, h('b', {}, c.name), ' ', h('span', { class: 'detail' }, ROLE[c.role].name + (c.detail ? `: ${c.detail}` : '')),
-            c.phone ? h('div', {}, h('a', { href: 'tel:' + c.phone.replace(/[^\d+]/g, '') }, c.phone)) : null)))
+            c.phone ? h('div', {}, h('a', { href: 'tel:' + c.phone.replace(/[^\d+]/g, '') }, c.phone)) : null,
+            c.note ? h('div', { class: 'crewnote' }, h('b', {}, 'Note: '), c.note) : null)))
           : h('div', { class: 'nobody' }, 'No one else yet.'),
         my.dropped ? null : h('div', { class: 'row', style: 'margin-top:10px' },
           h('button', { class: 'btn small', onclick: () => addToCalendar(my) }, 'Add to my calendar'),
@@ -812,14 +814,14 @@ function myNote(s) {
   const edit = () => {
     const box = h('textarea', { maxlength: 1000, rows: 4 }); box.value = s.note;
     openSheet('Edit your note',
-      h('p', { class: 'small muted', style: 'margin-top:0' }, `${fmtDayLong(s.date)}, ${shiftTitle(s)}. Admins see this on the schedule.`),
+      h('p', { class: 'small muted', style: 'margin-top:0' }, `${fmtDayLong(s.date)}, ${shiftTitle(s)}. Admins and others on this shift see this note.`),
       box,
       h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Cancel'),
         h('button', { class: 'btn primary', onclick: () => save(box.value, box.value.trim() ? 'Note updated' : 'Note removed') }, 'Save')));
     setTimeout(() => box.focus(), 50);
   };
   return h('div', { class: 'mynote' },
-    h('div', { class: 'small', style: 'font-weight:700' }, 'Your note to admins'),
+    h('div', { class: 'small', style: 'font-weight:700' }, 'Your note (admins and others on this shift see it)'),
     h('div', { class: 'mynote-text' }, s.note),
     h('div', { class: 'row', style: 'margin-top:6px' },
       h('button', { class: 'btn link small', onclick: edit }, 'Edit'),
@@ -841,7 +843,7 @@ function dropout(s, undo) {
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: closeSheet }, 'I understand')));
     return;
   }
-  const note = h('textarea', { placeholder: 'Optional: anything admins should know?', maxlength: 300 });
+  const note = h('textarea', { placeholder: 'Optional: add a note, visible to admins and others on your shift', maxlength: 300 });
   const err = h('div', { class: 'err' });
   // Point them at the shift lead (s.crew is everyone else on this shift, with phones).
   const lead = s.role === 'lead' ? null : (s.crew || []).find((x) => x.role === 'lead');
