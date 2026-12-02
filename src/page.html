@@ -792,7 +792,7 @@ function dropout(s, undo) {
   openSheet('Can’t make it?',
     h('p', {}, `${fmtDayLong(s.date)}, ${shiftTitle(s)}`),
     leadLine,
-    h('p', { class: 'small muted' }, `We’ll${leadLine ? ' also' : ''} let the admins know so they can adjust the schedule. Thanks for telling us!`),
+    s.role === 'lead' ? null : h('p', { class: 'small muted' }, `We’ll${leadLine ? ' also' : ''} let the admins know so they can adjust the schedule. Thanks for telling us!`),
     note, err,
     h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Never mind'),
       h('button', { class: 'btn primary', onclick: async (e) => {
