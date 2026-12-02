@@ -1437,7 +1437,11 @@ app.post('/api/admin/shifts/:id/assign', async (c) => {
   if (!ROLES.includes(b.role)) return bad(c, 'Pick a role.');
   const already = await db.prepare('SELECT id FROM assignments WHERE shift_id = ? AND volunteer_id = ? AND removed_at IS NULL').bind(s.id, v.id).first();
   if (already) return c.json({ id: already.id });
-  if (b.role === 'lead') { const o = await otherLead(db, s.id); if (o) return leadTaken(c, o); }
+  if (b.role === 'lead') {
+    const o = await otherLead(db, s.id);
+    if (o && !b.replace_lead) return leadTaken(c, o);
+    if (o) await db.batch(replaceLeadStmts(c, db, o, s.month_id, false));
+  }
   const r = await db.prepare('INSERT INTO assignments (shift_id, volunteer_id, role, detail, assigned_by, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id')
     .bind(s.id, v.id, b.role, b.role === 'partial' ? str(b.detail, 120) : '', c.get('admin'), now()).first();
   await logStmt(db, s.month_id, c.get('admin'), `Put ${v.name} on ${shiftName(s)} as ${ROLE_NAMES[b.role]}`).run();
@@ -1447,9 +1451,17 @@ app.post('/api/admin/shifts/:id/assign', async (c) => {
 // Only one Shift Lead per shift (not counting someone who said they can't make it).
 async function otherLead(db, shiftId, exceptAssignmentId) {
   return db.prepare(
-    `SELECT v.name FROM assignments a JOIN volunteers v ON v.id = a.volunteer_id
+    `SELECT a.id, v.name FROM assignments a JOIN volunteers v ON v.id = a.volunteer_id
      WHERE a.shift_id = ? AND a.role = 'lead' AND a.removed_at IS NULL AND a.dropout_at IS NULL AND a.id != ?`
   ).bind(shiftId, exceptAssignmentId || 0).first();
+}
+// Switching who leads (replace_lead): the old lead becomes Full Shift if the new lead was
+// Full Shift (a straight swap), and comes off the shift if the new lead wasn't on it yet.
+function replaceLeadStmts(c, db, old, monthId, toFull) {
+  const by = c.get('admin');
+  return toFull
+    ? [db.prepare("UPDATE assignments SET role = 'full', detail = '' WHERE id = ?").bind(old.id), logStmt(db, monthId, by, `${old.name}: now Full Shift (lead switched)`)]
+    : [db.prepare('UPDATE assignments SET removed_at = ?, removed_by = ? WHERE id = ?').bind(now(), by, old.id), logStmt(db, monthId, by, `Took ${old.name} off as lead (lead switched)`)];
 }
 const leadTaken = (c, who) => bad(c, `This shift already has a lead (${who.name}). Change them to Full Shift or take them off first.`, 409);
 
@@ -1469,7 +1481,11 @@ app.patch('/api/admin/assignments/:id', async (c) => {
   const stmts = [];
   if (b.role !== undefined) {
     if (!ROLES.includes(b.role)) return bad(c, 'Pick a role.');
-    if (b.role === 'lead' && !a.dropout_at) { const o = await otherLead(db, a.shift_id, a.id); if (o) return leadTaken(c, o); }
+    if (b.role === 'lead' && !a.dropout_at) {
+      const o = await otherLead(db, a.shift_id, a.id);
+      if (o && !b.replace_lead) return leadTaken(c, o);
+      if (o) stmts.push(...replaceLeadStmts(c, db, o, a.month_id, a.role === 'full'));
+    }
     stmts.push(db.prepare('UPDATE assignments SET role = ?, detail = ? WHERE id = ?').bind(b.role, b.role === 'partial' ? str(b.detail ?? a.detail, 120) : '', a.id));
     stmts.push(logStmt(db, a.month_id, c.get('admin'), `${a.name} on ${dayLabel(a.date)} ${timeLabel(a.start_time)}: now ${ROLE_NAMES[b.role]}`));
   }

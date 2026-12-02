@@ -225,6 +225,12 @@
   .switch input { width: auto; }
   .cand { display: flex; align-items: center; gap: 8px; padding: 7px 4px 7px 8px; border-radius: 10px; width: 100%; text-align: left; }
   .cand:hover { background: var(--bg); }
+  /* People on the shift get a light highlight behind the whole row. */
+  .cand.on { background: color-mix(in srgb, var(--brand) 10%, transparent); }
+  .cand.on:hover { background: color-mix(in srgb, var(--brand) 14%, transparent); }
+  body.hl-role .cand.on.r-lead { background: var(--lead-bg); } body.hl-role .cand.on.r-full { background: var(--full-bg); }
+  body.hl-role .cand.on.r-partial { background: var(--partial-bg); } body.hl-role .cand.on.r-shadow { background: var(--shadow-bg); }
+  .cand + .cand { margin-top: 3px; }
   .cand .tick { width: 24px; height: 24px; border-radius: 6px; border: 2px solid var(--line); flex: none; display: grid; place-items: center; font-size: 14px; color: transparent; }
   .cand.on .tick { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
   .opts { display: flex; gap: 4px; flex: none; }
@@ -1544,6 +1550,26 @@ function coverage(d, s) {
   return { cls, text };
 }
 
+// Row order on the shift cards: people on the shift first, then everyone else, each by role then
+// name. The order is fixed while you click (so rows don't jump) and re-sorts on reload or month change.
+function rowOrder(shiftId, rows, people) {
+  const key = String(AM.monthId);
+  if (!AM.order || AM.order.key !== key) AM.order = { key, shifts: {} };
+  const rank = (r) => [r.asg ? 0 : 1, ROLES.indexOf(r.asg ? r.asg.role : r.offered), people[r.vid]?.name || ''];
+  const cmp = (x, y) => { const a = rank(x), b = rank(y); return a[0] - b[0] || a[1] - b[1] || a[2].localeCompare(b[2]); };
+  const saved = AM.order.shifts[shiftId];
+  if (!saved) {
+    const out = [...rows].sort(cmp);
+    AM.order.shifts[shiftId] = out.map((r) => r.vid);
+    return out;
+  }
+  const pos = new Map(saved.map((v, i) => [v, i]));
+  const known = rows.filter((r) => pos.has(r.vid)).sort((x, y) => pos.get(x.vid) - pos.get(y.vid));
+  const added = rows.filter((r) => !pos.has(r.vid)).sort(cmp);
+  AM.order.shifts[shiftId] = [...known, ...added].map((r) => r.vid);
+  return [...known, ...added];
+}
+
 function cardsView(d) {
   if (!d.shifts.length) return h('div', { class: 'empty' }, 'No shifts in this month yet.');
   const counts = monthCounts(d);
@@ -1564,7 +1590,7 @@ function cardsView(d) {
       r.asg = a; if (a.detail) r.detail = a.detail;
       rows.set(a.volunteer_id, r);
     }
-    const sorted = [...rows.values()].sort((x, y) => ROLES.indexOf(x.offered) - ROLES.indexOf(y.offered) || (people[x.vid]?.name || '').localeCompare(people[y.vid]?.name || ''));
+    const sorted = rowOrder(s.id, [...rows.values()], people);
     // People who joined from the calendar go in their own group at the bottom.
     const list = sorted.filter((r) => !(r.asg && r.asg.self));
     const joined = sorted.filter((r) => r.asg && r.asg.self).map((r) => ({ ...r, offered: r.asg.role }));
@@ -1600,12 +1626,13 @@ function candRow(d, s, r, p, count, lead) {
   const cnt = r.asg && r.asg.self ? 'joined' : p.max_shifts ? `${count} of ${p.max_shifts}` : (count ? `${count} assigned` : 'added by hand');
   const run = async (fn) => { try { await fn(); loadAdmin(); } catch (e) { toast(e.message); } };
   const assignAs = (role) => run(async () => {
-    if (!on) await api('POST', `/api/admin/shifts/${s.id}/assign`, { volunteer_id: r.vid, role, detail: r.detail });
+    // replace_lead: picking a new lead switches it (old lead becomes Full if the new one was Full, else comes off).
+    if (!on) await api('POST', `/api/admin/shifts/${s.id}/assign`, { volunteer_id: r.vid, role, detail: r.detail, replace_lead: role === 'lead' });
     else if (r.asg.role === role) await api('DELETE', `/api/admin/assignments/${r.asg.id}`);
-    else await api('PATCH', `/api/admin/assignments/${r.asg.id}`, { role });
+    else await api('PATCH', `/api/admin/assignments/${r.asg.id}`, { role, replace_lead: role === 'lead' });
   });
   const unassign = () => run(() => api('DELETE', `/api/admin/assignments/${r.asg.id}`));
-  const cls = 'cand' + (on ? ' on' : '') + (maxed ? ' maxed' : '') + (over ? ' over' : '') + (dropped ? ' dropped' : '');
+  const cls = 'cand' + (on ? ` on r-${r.asg.role}` : '') + (maxed ? ' maxed' : '') + (over ? ' over' : '') + (dropped ? ' dropped' : '');
   const title = maxed && !on ? `${p.name} already has ${count} (wants ${p.max_shifts})` : '';
   const nameCell = h('span', { class: 'nm' }, p.name,
     r.detail ? h('small', {}, r.detail) : null);
@@ -1614,11 +1641,12 @@ function candRow(d, s, r, p, count, lead) {
   if (r.offered === 'lead') {
     // Offered to lead: assign as Lead (one per shift) or as Full Shift.
     const leadIsOther = lead && (!on || lead.id !== r.asg.id);
+    const leadName = leadIsOther ? d.people.find((x) => x.volunteer_id === lead.volunteer_id)?.name || 'the current lead' : '';
     row = h('div', { class: cls, title },
       nameCell, h('span', { class: 'cnt' }, cnt),
       h('span', { class: 'opts' },
-        h('button', { class: 'opt lead' + (on && r.asg.role === 'lead' ? ' on' : ''), disabled: !!leadIsOther && !(on && r.asg.role === 'lead'),
-          title: leadIsOther ? `${d.people.find((x) => x.volunteer_id === lead.volunteer_id)?.name || 'Someone'} is already the lead` : 'Assign as Shift Lead', onclick: () => assignAs('lead') }, badge('lead'), OPT_LABEL.lead),
+        h('button', { class: 'opt lead' + (on && r.asg.role === 'lead' ? ' on' : ''),
+          title: leadIsOther ? `Make ${p.name} the lead instead of ${leadName}` : 'Assign as Shift Lead', onclick: () => assignAs('lead') }, badge('lead'), OPT_LABEL.lead),
         h('button', { class: 'opt full' + (on && r.asg.role === 'full' ? ' on' : ''), title: 'Assign as Full Shift', onclick: () => assignAs('full') }, badge('full'), OPT_LABEL.full)));
   } else {
     // Everyone else: one button showing the role they offered, so every row looks the same.
