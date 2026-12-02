@@ -1256,6 +1256,7 @@ app.post('/api/admin/months/:id/reset-assignments', async (c) => {
   const db = c.env.DB;
   const m = await getMonth(db, parseInt(c.req.param('id'), 10));
   if (!m) return bad(c, 'Month not found.', 404);
+  if (m.status !== 'open' && m.status !== 'scheduling') return bad(c, 'Reset is only available while signups are open or during scheduling.');
   const r = await db.prepare(
     `UPDATE assignments SET removed_at = ?, removed_by = ?
      WHERE removed_at IS NULL AND shift_id IN (SELECT id FROM shifts WHERE month_id = ?)`
