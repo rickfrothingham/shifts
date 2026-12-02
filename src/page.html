@@ -519,6 +519,13 @@ function renderPublic() {
       h('div', { class: 'legend', style: 'margin-top:8px' }, ROLES.map((r) => h('div', {}, badge(r), h('span', {}, h('b', {}, ROLE[r].name), ROLE[r].desc)))))
   ));
 
+  // Help / feedback
+  parts.push(h('section', { class: 'narrow' },
+    h('h3', {}, 'How can we help you?'),
+    h('div', { class: 'panel small' },
+      h('p', { style: 'margin:0 0 12px' }, 'Do you have any feedback about this tool, questions about how shifts work, or requests for training or other assistance to help you feel comfortable volunteering? Let us know!'),
+      h('button', { class: 'btn primary', onclick: () => feedbackSheet() }, 'Help / Feedback'))));
+
   if (d.me) {
     parts.push(h('p', { class: 'small muted narrow', style: 'text-align:center;margin-top:20px' },
       `This device remembers you as ${d.me.name}. `,
@@ -1138,7 +1145,7 @@ function feedbackSheet() {
   const me = PUB && PUB.me;
   const name = h('input', { autocomplete: 'name', maxlength: 80 });
   const email = h('input', { type: 'email', autocomplete: 'email', maxlength: 120 });
-  const msg = h('textarea', { rows: 8, maxlength: 5000, placeholder: 'A question, a problem with the page, an idea… anything.' });
+  const msg = h('textarea', { rows: 8, maxlength: 5000, placeholder: 'A question, a request for help, an idea for improving… anything.' });
   const err = h('div', { class: 'err' });
   const send = async (e) => {
     err.textContent = '';
