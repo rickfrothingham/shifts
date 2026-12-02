@@ -1491,7 +1491,7 @@ function scheduleIssues(d) {
 
   // High
   add(high, 'Assigned more shifts than they asked for', Object.entries(byPerson)
-    .map(([vid]) => [vid, on.filter((a) => a.volunteer_id === Number(vid) && !a.self).length])
+    .map(([vid]) => [vid, on.filter((a) => a.volunteer_id === Number(vid)).length])
     .filter(([vid, n]) => people[vid]?.max != null && n > people[vid].max)
     .map(([vid, n]) => `${name(vid)}: ${n} shifts, asked for ${people[vid].max_shifts} or fewer`));
   const thin = [], noLead = [];
@@ -1698,8 +1698,8 @@ function monthCounts(d) {
   // How many running shifts each person is on this month (not counting "can't make it").
   const running = new Set(d.shifts.filter((s) => s.running).map((s) => s.id));
   const n = {};
-  // Shifts people joined themselves from the calendar don't count toward their max.
-  for (const a of d.assignments) if (running.has(a.shift_id) && !a.dropped && !a.self && !a.requested) n[a.volunteer_id] = (n[a.volunteer_id] || 0) + 1;
+  // Requests to join count toward someone's max only once an admin approves them.
+  for (const a of d.assignments) if (running.has(a.shift_id) && !a.dropped && !a.requested) n[a.volunteer_id] = (n[a.volunteer_id] || 0) + 1;
   return n;
 }
 function coverage(d, s) {
@@ -1802,9 +1802,8 @@ function candRow(d, s, r, p, count, lead) {
   if (!p) return null;
   const on = !!r.asg;
   const max = p.max;
-  const self = !!(r.asg && r.asg.self);
-  const maxed = !self && max !== null && count >= max;
-  const over = !self && max !== null && count > max;
+  const maxed = max !== null && count >= max;
+  const over = max !== null && count > max;
   const dropped = r.asg && r.asg.dropped;
   const cnt = p.max_shifts ? `${count} of ${p.max_shifts}` : (count ? `${count} assigned` : 'added by hand');
   const run = async (fn) => { try { await fn(); loadAdmin(); } catch (e) { toast(e.message); } };
@@ -1903,8 +1902,6 @@ async function addPersonSheet(d, s) {
 function peopleTable(d) {
   if (!d.people.length) return null;
   const counts = monthCounts(d);
-  const joinedCount = {};
-  for (const a of d.assignments) if (a.self && !a.dropped && !a.requested) joinedCount[a.volunteer_id] = (joinedCount[a.volunteer_id] || 0) + 1;
   const availCount = {};
   for (const a of d.availability) availCount[a.volunteer_id] = (availCount[a.volunteer_id] || 0) + 1;
   const rows = [...d.people].sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
@@ -1915,7 +1912,7 @@ function peopleTable(d) {
         h('button', { class: 'btn small', style: 'margin-top:6px', onclick: () => editPersonSheet(d, p) }, 'Edit')),
       h('td', {}, p.phone ? h('div', {}, h('a', { href: 'tel:' + p.phone }, p.phone)) : null, p.email ? h('div', {}, h('a', { href: 'mailto:' + p.email }, p.email)) : null),
       h('td', {}, p.responded ? availCount[p.volunteer_id] || 0 : '–'),
-      h('td', { style: p.max !== null && n > p.max ? 'color:var(--soon);font-weight:700' : '' }, n, joinedCount[p.volunteer_id] ? h('div', { class: 'small muted' }, `+${joinedCount[p.volunteer_id]} joined`) : null),
+      h('td', { style: p.max !== null && n > p.max ? 'color:var(--soon);font-weight:700' : '' }, n),
       h('td', {}, p.max_shifts || '–'),
       h('td', { class: 'small' }, p.note || ''));
   });
