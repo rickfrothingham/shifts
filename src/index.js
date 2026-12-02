@@ -1261,7 +1261,9 @@ app.post('/api/admin/months/:id/reset-assignments', async (c) => {
      WHERE removed_at IS NULL AND shift_id IN (SELECT id FROM shifts WHERE month_id = ?)`
   ).bind(now(), c.get('admin'), m.id).run();
   const n = r.meta?.changes ?? 0;
-  await logStmt(db, m.id, c.get('admin'), `Reset the shift cards (took ${n} ${n === 1 ? 'person' : 'people'} off shifts)`).run();
+  // Start over also means every shift is back to "Running".
+  await db.prepare('UPDATE shifts SET running = 1, updated_at = ? WHERE month_id = ? AND deleted_at IS NULL AND running = 0').bind(now(), m.id).run();
+  await logStmt(db, m.id, c.get('admin'), `Reset the shift cards (took ${n} ${n === 1 ? 'person' : 'people'} off shifts, all shifts set to Running)`).run();
   return c.json({ ok: true, removed: n });
 });
 

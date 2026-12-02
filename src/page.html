@@ -1274,10 +1274,10 @@ function renderAdmin() {
 
   parts.push(shiftEditor(d));
   if (m.status !== 'draft') {
-    const anyAssigned = d.assignments.length > 0;
+    const anyAssigned = d.assignments.length > 0 || d.shifts.some((s) => !s.running);
     parts.push(h('div', { class: 'row', style: 'align-items:baseline' },
       h('h3', {}, m.status === 'open' ? `Shift cards (${d.people.filter((p) => p.responded).length} people so far)` : 'Shift cards'),
-      h('button', { class: 'btn small', disabled: !anyAssigned, title: anyAssigned ? '' : 'No one is assigned yet', onclick: () => resetCardsSheet(m) }, 'Reset all')));
+      h('button', { class: 'btn small', disabled: !anyAssigned, title: anyAssigned ? '' : 'Nothing to reset: no one is assigned and every shift is running', onclick: () => resetCardsSheet(m) }, 'Reset all')));
     if (m.status === 'open') parts.push(h('p', { class: 'small muted', style: 'margin-top:-4px' }, 'You can start assigning while signups are open. Nothing is public until you publish.'));
     parts.push(cardsView(d));
     parts.push(peopleTable(d));
