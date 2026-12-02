@@ -183,6 +183,10 @@ const MIGRATIONS = [
     `ALTER TABLE assignments ADD COLUMN vnote TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE assignments ADD COLUMN vnote_at TEXT`,
   ],
+  // 6: a Shift Lead asking to be taken off (they stay on until an admin acts)
+  [
+    `ALTER TABLE assignments ADD COLUMN cancel_requested_at TEXT`,
+  ],
 ];
 
 let schemaReady = null;
@@ -445,7 +449,7 @@ async function shiftsOf(db, monthIds, { runningOnly = false } = {}) {
 }
 async function liveAssignments(db, shiftIds) {
   if (!shiftIds.length) return [];
-  const q = `SELECT a.id, a.shift_id, a.volunteer_id, a.role, a.detail, a.dropout_at, a.dropout_note, a.assigned_by, a.self_joined, a.vnote, a.vnote_at, v.name
+  const q = `SELECT a.id, a.shift_id, a.volunteer_id, a.role, a.detail, a.dropout_at, a.dropout_note, a.assigned_by, a.self_joined, a.vnote, a.vnote_at, a.cancel_requested_at, v.name
              FROM assignments a JOIN volunteers v ON v.id = a.volunteer_id
              WHERE a.removed_at IS NULL AND v.deleted_at IS NULL AND a.shift_id IN (${shiftIds.map(() => '?').join(',')})
              ORDER BY a.id`;
@@ -458,7 +462,7 @@ const roleOrder = (r) => ROLES.indexOf(r);
 async function crewOf(db, shiftIds) {
   if (!shiftIds.length) return {};
   const rows = (await db.prepare(
-    `SELECT a.shift_id, a.volunteer_id, a.role, a.detail, a.vnote, v.name, v.phone
+    `SELECT a.shift_id, a.volunteer_id, a.role, a.detail, a.vnote, a.cancel_requested_at, v.name, v.phone
      FROM assignments a JOIN volunteers v ON v.id = a.volunteer_id
      WHERE a.removed_at IS NULL AND a.dropout_at IS NULL AND v.deleted_at IS NULL
        AND a.shift_id IN (${shiftIds.map(() => '?').join(',')})`
@@ -674,7 +678,7 @@ app.get('/api/public', async (c) => {
       `SELECT a.shift_id FROM assignments a WHERE a.volunteer_id = ? AND a.removed_at IS NULL`).bind(v.id).all()).results.map((r) => r.shift_id);
     const crew = await crewOf(db, mineIds);
     const mine = (await db.prepare(
-      `SELECT a.id, a.role, a.detail, a.dropout_at, a.vnote, s.id AS shift_id, s.date, s.start_time, s.end_time, s.label
+      `SELECT a.id, a.role, a.detail, a.dropout_at, a.vnote, a.cancel_requested_at, s.id AS shift_id, s.date, s.start_time, s.end_time, s.label
        FROM assignments a JOIN shifts s ON s.id = a.shift_id JOIN months m ON m.id = s.month_id
        WHERE a.volunteer_id = ? AND a.removed_at IS NULL AND s.deleted_at IS NULL AND s.running = 1
          AND m.status = 'published' AND m.deleted_at IS NULL AND s.date >= ?
@@ -687,11 +691,11 @@ app.get('/api/public', async (c) => {
         availability: avail.filter((a) => a.response_id === r.id).map((a) => ({ shift_id: a.shift_id, role: a.role, detail: a.detail })),
       }])),
       shifts: mine.map((a) => ({
-        assignment_id: a.id, role: a.role, detail: a.detail, dropped: !!a.dropout_at, note: a.vnote || '',
+        assignment_id: a.id, role: a.role, detail: a.detail, dropped: !!a.dropout_at, note: a.vnote || '', cancel_requested: a.cancel_requested_at || null,
         shift_id: a.shift_id, date: a.date, start: a.start_time, end: a.end_time, label: a.label,
         // Everyone else on this shift, with full names and phones: only ever sent to people on it.
         // ...and the notes they've left for the shift.
-        crew: (crew[a.shift_id] || []).filter((x) => x.volunteer_id !== v.id).map(({ name, role, detail, phone, vnote }) => ({ name, role, detail, phone, note: vnote || '' })),
+        crew: (crew[a.shift_id] || []).filter((x) => x.volunteer_id !== v.id).map(({ name, role, detail, phone, vnote, cancel_requested_at }) => ({ name, role, detail, phone, note: vnote || '', cancel_requested: !!cancel_requested_at })),
       })),
     };
   }
@@ -985,6 +989,24 @@ app.post('/api/assignments/:id/note', async (c) => {
     logStmt(db, a.month_id, v.name, `${v.name} added a note about ${dayLabel(a.date)} ${timeLabel(a.start_time)}: “${note}”`),
   ]);
   discordPost(c, [`📝 **${v.name}** added a note: ${shiftLine({ date: a.date, start: a.start_time, end: a.end_time, label: a.label })} (${ROLE_NAMES[a.role]})`, discordQuote(note)]);
+  return c.json({ ok: true });
+});
+
+// A Shift Lead asks to be taken off. They stay on the shift (and keep leading) until an admin
+// takes them off or keeps them; admins are told on the card and in Discord.
+app.post('/api/assignments/:id/cancel-request', async (c) => {
+  const db = c.env.DB;
+  const { v, a, err } = await myAssignment(c);
+  if (err) return err;
+  if (a.role !== 'lead') return bad(c, 'Only Shift Leads request cancellation this way.');
+  if (a.date < todayIn(tz(c))) return bad(c, 'That shift is in the past.');
+  if (a.cancel_requested_at) return c.json({ ok: true, already: true });
+  await db.batch([
+    db.prepare('UPDATE assignments SET cancel_requested_at = ? WHERE id = ?').bind(now(), a.id),
+    logStmt(db, a.month_id, v.name, `${v.name} requested Shift Lead cancellation: ${dayLabel(a.date)} ${timeLabel(a.start_time)}`),
+  ]);
+  discordPost(c, [`🚨 **${v.name}** requested Shift Lead cancellation: ${shiftLine({ date: a.date, start: a.start_time, end: a.end_time, label: a.label })}`,
+    'They stay on the shift until an admin finds a replacement lead and takes them off.']);
   return c.json({ ok: true });
 });
 
@@ -1446,7 +1468,7 @@ app.get('/api/admin/months/:id', async (c) => {
     availability: avail.map((a) => ({ volunteer_id: respById[a.response_id].volunteer_id, shift_id: a.shift_id, role: a.role, detail: a.detail })),
     assignments: assigns.map((a) => ({
       id: a.id, shift_id: a.shift_id, volunteer_id: a.volunteer_id, role: a.role, detail: a.detail,
-      dropped: !!a.dropout_at, dropout_note: a.dropout_note, assigned_by: a.assigned_by, self: !!a.self_joined, note: a.vnote, note_at: a.vnote_at,
+      dropped: !!a.dropout_at, dropout_note: a.dropout_note, assigned_by: a.assigned_by, self: !!a.self_joined, note: a.vnote, note_at: a.vnote_at, cancel_req: a.cancel_requested_at,
     })),
     log,
     email,
@@ -1553,7 +1575,7 @@ async function otherLead(db, shiftId, exceptAssignmentId) {
 function replaceLeadStmts(c, db, old, monthId, toFull) {
   const by = c.get('admin');
   return toFull
-    ? [db.prepare("UPDATE assignments SET role = 'full', detail = '' WHERE id = ?").bind(old.id), logStmt(db, monthId, by, `${old.name}: now Full Shift (lead switched)`)]
+    ? [db.prepare("UPDATE assignments SET role = 'full', detail = '', cancel_requested_at = NULL WHERE id = ?").bind(old.id), logStmt(db, monthId, by, `${old.name}: now Full Shift (lead switched)`)]
     : [db.prepare('UPDATE assignments SET removed_at = ?, removed_by = ? WHERE id = ?').bind(now(), by, old.id), logStmt(db, monthId, by, `Took ${old.name} off as lead (lead switched)`)];
 }
 const leadTaken = (c, who) => bad(c, `This shift already has a lead (${who.name}). Change them to Full Shift or take them off first.`, 409);
@@ -1579,8 +1601,13 @@ app.patch('/api/admin/assignments/:id', async (c) => {
       if (o && !b.replace_lead) return leadTaken(c, o);
       if (o) stmts.push(...replaceLeadStmts(c, db, o, a.month_id, a.role === 'full'));
     }
-    stmts.push(db.prepare('UPDATE assignments SET role = ?, detail = ? WHERE id = ?').bind(b.role, b.role === 'partial' ? str(b.detail ?? a.detail, 120) : '', a.id));
+    // A lead's cancellation request no longer applies once they're not the lead.
+    stmts.push(db.prepare('UPDATE assignments SET role = ?, detail = ?, cancel_requested_at = CASE WHEN ? = \'lead\' THEN cancel_requested_at ELSE NULL END WHERE id = ?').bind(b.role, b.role === 'partial' ? str(b.detail ?? a.detail, 120) : '', b.role, a.id));
     stmts.push(logStmt(db, a.month_id, c.get('admin'), `${a.name} on ${dayLabel(a.date)} ${timeLabel(a.start_time)}: now ${ROLE_NAMES[b.role]}`));
+  }
+  if (b.keep_lead === true && a.cancel_requested_at) {
+    stmts.push(db.prepare('UPDATE assignments SET cancel_requested_at = NULL WHERE id = ?').bind(a.id));
+    stmts.push(logStmt(db, a.month_id, c.get('admin'), `Kept ${a.name} as lead on ${dayLabel(a.date)} ${timeLabel(a.start_time)} (cleared cancellation request)`));
   }
   if (b.clear_note === true && a.vnote) {
     stmts.push(db.prepare("UPDATE assignments SET vnote = '', vnote_at = NULL WHERE id = ?").bind(a.id));

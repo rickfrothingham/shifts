@@ -254,6 +254,7 @@
   .cand.over .cnt { color: var(--soon); font-weight: 700; }
   .cand.dropped .nm { text-decoration: line-through; }
   .mynote { background: var(--panel); border-left: 3px solid var(--brand); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
+  .cancelreq { font-size: 13px; font-weight: 600; color: var(--warn); margin-top: 6px; }
   .crewnote { font-size: 13px; white-space: pre-wrap; background: var(--panel); border-radius: 6px; padding: 4px 8px; margin-top: 4px; }
   .mynote-text { white-space: pre-wrap; font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
   .mynote .row .btn.link { padding-left: 0; }
@@ -488,6 +489,7 @@ function renderPublic() {
         h('div', { class: 'day-head' }, fmtDayLong(s.date)),
         h('div', { class: 'shift-time' }, shiftTitle(s)),
         h('div', { class: 'person' }, badge(s.role), ROLE[s.role].name, s.detail ? h('span', { class: 'detail' }, s.detail) : null),
+        s.cancel_requested ? h('div', { class: 'cancelreq' }, 'You requested Shift Lead cancellation. You’re still on this shift until an admin finds a replacement.') : null,
         myNote(s),
         s.dropped
           ? h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'small muted' }, 'You told us you can’t make it. An admin will sort it out.'),
@@ -667,11 +669,13 @@ function openDaySheet(month, ymd) {
         h('div', { class: 'youtag' }, 'You’re on this shift'),
         h('div', { class: 'person', style: 'margin-top:4px' }, badge(my.role), h('b', {}, `Your role: ${ROLE[my.role].name}`), my.detail ? h('span', { class: 'detail' }, my.detail) : null),
         h('p', { class: 'small', style: 'margin:4px 0 10px' }, my.dropped ? 'You told us you can’t make it. An admin will sort it out.' : ROLE_DUTY(my.role, my.detail)),
+        my.cancel_requested ? h('div', { class: 'cancelreq' }, 'You requested Shift Lead cancellation. You’re still on this shift until an admin finds a replacement.') : null,
         myNote(my),
         h('div', { class: 'small muted', style: 'font-weight:600;margin-bottom:4px' }, 'Also on this shift'),
         my.crew.length ? my.crew.map((c) => h('div', { class: 'person', style: 'align-items:flex-start' }, badge(c.role),
           h('span', {}, h('b', {}, c.name), ' ', h('span', { class: 'detail' }, ROLE[c.role].name + (c.detail ? `: ${c.detail}` : '')),
             c.phone ? h('div', {}, h('a', { href: 'tel:' + c.phone.replace(/[^\d+]/g, '') }, c.phone)) : null,
+            c.cancel_requested ? h('div', { class: 'cancelreq' }, 'Requested Shift Lead cancellation; a replacement lead is being found.') : null,
             c.note ? h('div', { class: 'crewnote' }, h('b', {}, 'Note: '), c.note) : null)))
           : h('div', { class: 'nobody' }, 'No one else yet.'),
         my.dropped ? null : h('div', { class: 'row', style: 'margin-top:10px' },
@@ -836,14 +840,30 @@ function dropout(s, undo) {
     api('POST', `/api/assignments/${s.assignment_id}/dropout`, { undo: true }).then(() => { toast('Done'); loadPublic(); }).catch((e) => toast(e.message));
     return;
   }
-  // Shift leads can't drop out here: admins need to find a new lead first, via Discord.
+  // Shift leads don't drop out directly: they request cancellation (admins are told, incl. Discord)
+  // and stay on the shift until an admin finds a replacement lead and takes them off.
   if (s.role === 'lead') {
-    openSheet('Can’t make it?',
+    const discord = h('a', { href: 'https://discord.com/channels/1349783081434742864/1528087258245238815', target: '_blank', rel: 'noopener' }, '#public-hours discord channel');
+    if (s.cancel_requested) {
+      openSheet('Cancellation requested',
+        h('p', {}, `${fmtDayLong(s.date)}, ${shiftTitle(s)}`),
+        h('p', {}, 'You’ve requested Shift Lead cancellation. If you haven’t yet, please post in the ', discord,
+          '. Admins will manually remove you once we find a replacement Shift Lead.'),
+        h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: closeSheet }, 'OK')));
+      return;
+    }
+    const err = h('div', { class: 'err' });
+    openSheet('Need to request a change?',
       h('p', {}, `${fmtDayLong(s.date)}, ${shiftTitle(s)}`),
-      h('p', {}, 'Shift leads cannot cancel using this tool. Please post in the ',
-        h('a', { href: 'https://discord.com/channels/1349783081434742864/1528087258245238815', target: '_blank', rel: 'noopener' }, '#public-hours discord channel'),
-        ', admins will help find a new lead to cover this shift, and then can manually remove you.'),
-      h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: closeSheet }, 'I understand')));
+      h('p', {}, 'Click below to request Shift Lead cancellation, and please post in the ', discord,
+        '. Admins will manually remove you once we find a replacement Shift Lead.'),
+      err,
+      h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Never mind'),
+        h('button', { class: 'btn primary', onclick: async (e) => {
+          e.target.disabled = true;
+          try { await api('POST', `/api/assignments/${s.assignment_id}/cancel-request`); closeSheet(); toast('Request sent. The admins have been told.'); loadPublic(); }
+          catch (x) { err.textContent = x.message; e.target.disabled = false; }
+        } }, 'Request cancellation')));
     return;
   }
   const note = h('textarea', { placeholder: 'Optional: add a note, visible to admins and others on your shift', maxlength: 300 });
@@ -1389,9 +1409,11 @@ function stageActions(d) {
   } else {
     const drops = d.assignments.filter((a) => a.dropped).length;
     const notes = d.assignments.filter((a) => a.note).length;
+    const leadReqs = d.assignments.filter((a) => a.cancel_req).length;
     put(bar,
       h('span', { class: 'small muted' }, 'Live on the public page. Changes you make below show up right away.'),
       drops ? h('span', { class: 'pill red' }, `${drops} can’t make it`) : null,
+      leadReqs ? h('span', { class: 'pill red' }, `${leadReqs} lead cancellation request${leadReqs === 1 ? '' : 's'}`) : null,
       notes ? h('span', { class: 'pill amber' }, `${notes} note${notes === 1 ? '' : 's'} from volunteers`) : null,
       emailPanel(d),
       h('div', { class: 'row', style: 'width:100%' }, h('span', { class: 'spacer' }),
@@ -1747,7 +1769,13 @@ function candRow(d, s, r, p, count, lead) {
     h('b', {}, 'Note from ' + p.name.split(/\s+/)[0]), r.asg.note_at ? h('span', { class: 'muted' }, ` · ${new Date(r.asg.note_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`) : null,
     h('div', { class: 'vnote-text' }, r.asg.note),
     h('div', { class: 'row', style: 'margin-top:4px' }, h('button', { class: 'btn small', onclick: () => run(() => api('PATCH', `/api/admin/assignments/${r.asg.id}`, { clear_note: true })) }, 'Clear note'))) : null;
-  if (!dropped) return vnote ? h('div', {}, row, vnote) : row;
+  const creq = r.asg && r.asg.cancel_req ? h('div', { class: 'dropnote' },
+    h('b', {}, 'Requested Shift Lead cancellation'), h('span', { class: 'muted' }, ` · ${new Date(r.asg.cancel_req).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`),
+    h('div', { class: 'small muted' }, 'Still on the shift until you pick a new lead or take them off.'),
+    h('div', { class: 'row', style: 'margin-top:4px' },
+      h('button', { class: 'btn small', onclick: unassign }, 'Take off shift'),
+      h('button', { class: 'btn small', onclick: () => run(() => api('PATCH', `/api/admin/assignments/${r.asg.id}`, { keep_lead: true })) }, 'Keep as lead'))) : null;
+  if (!dropped) return vnote || creq ? h('div', {}, row, creq, vnote) : row;
   return h('div', {}, row, vnote, h('div', { class: 'dropnote' },
     h('b', {}, 'Can’t make it anymore'), r.asg.dropout_note ? `: “${r.asg.dropout_note}”` : '',
     h('div', { class: 'row', style: 'margin-top:4px' },
