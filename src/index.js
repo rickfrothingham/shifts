@@ -174,6 +174,10 @@ const MIGRATIONS = [
        done_by TEXT)`,
     `CREATE INDEX IF NOT EXISTS feedback_at ON feedback(at)`,
   ],
+  // 4: people can add themselves to published shifts from the calendar
+  [
+    `ALTER TABLE assignments ADD COLUMN self_joined INTEGER NOT NULL DEFAULT 0`,
+  ],
 ];
 
 let schemaReady = null;
@@ -436,7 +440,7 @@ async function shiftsOf(db, monthIds, { runningOnly = false } = {}) {
 }
 async function liveAssignments(db, shiftIds) {
   if (!shiftIds.length) return [];
-  const q = `SELECT a.id, a.shift_id, a.volunteer_id, a.role, a.detail, a.dropout_at, a.dropout_note, a.assigned_by, v.name
+  const q = `SELECT a.id, a.shift_id, a.volunteer_id, a.role, a.detail, a.dropout_at, a.dropout_note, a.assigned_by, a.self_joined, v.name
              FROM assignments a JOIN volunteers v ON v.id = a.volunteer_id
              WHERE a.removed_at IS NULL AND v.deleted_at IS NULL AND a.shift_id IN (${shiftIds.map(() => '?').join(',')})
              ORDER BY a.id`;
@@ -870,6 +874,63 @@ app.post('/api/me/forget', (c) => {
   return c.json({ ok: true });
 });
 
+// ---------- Join a published shift from the calendar ----------
+// People this device recognizes join straight away. Everyone else gives name, email and phone; if
+// that email is already on file, we email them their link instead (so nobody can join as someone else).
+// Joined shifts are marked self_joined: admins see them separately, and they don't count toward
+// the person's "max shifts".
+app.post('/api/shifts/:id/join', async (c) => {
+  const db = c.env.DB;
+  const b = await c.req.json().catch(() => ({}));
+  const s = await db.prepare(
+    `SELECT s.*, m.status, m.ym FROM shifts s JOIN months m ON m.id = s.month_id
+     WHERE s.id = ? AND s.deleted_at IS NULL AND m.deleted_at IS NULL`
+  ).bind(parseInt(c.req.param('id'), 10)).first();
+  if (!s || s.status !== 'published' || !s.running) return bad(c, 'That shift isn’t open to join.', 404);
+  if (s.date < todayIn(tz(c))) return bad(c, 'That shift is in the past.');
+  if (!['full', 'partial', 'shadow'].includes(b.role)) return bad(c, 'Choose how you’d like to help.');
+  const detail = b.role === 'partial' ? str(b.detail, 120) : '';
+  if (b.role === 'partial' && !detail) return bad(c, 'Say which part of the shift you can do.');
+
+  let v = await volunteerFromToken(c);
+  const t = now();
+  let newToken = null;
+  if (!v) {
+    const name = str(b.name, 80), email = str(b.email, 120), phone = str(b.phone, 40);
+    if (!name) return bad(c, 'Please enter your name.');
+    if (!validEmail(email)) return bad(c, 'That email address doesn’t look right.');
+    const prior = await db.prepare('SELECT id FROM volunteers WHERE lower(email) = lower(?) AND deleted_at IS NULL LIMIT 1').bind(email).first();
+    if (prior) {
+      const r = emailOn(c.env) ? await sendLinkTo(c, email.toLowerCase()) : 'off';
+      return c.json({ known: true, emailed: r === 'sent', limited: r === 'limited' });
+    }
+    if (!phone) return bad(c, 'Please enter your phone number.');
+    if (phone.replace(/\D/g, '').length < 7) return bad(c, 'That phone number doesn’t look right.');
+    newToken = randomToken();
+    setMeCookie(c, newToken);
+    v = await db.prepare('INSERT INTO volunteers (name, phone, email, token_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING *')
+      .bind(name, phone, email, await sha256(newToken), t, t).first();
+  } else if (!v.phone) {
+    // Their phone goes to the others on the shift, so we need one.
+    const phone = str(b.phone, 40);
+    if (phone.replace(/\D/g, '').length < 7) return bad(c, 'Please enter your phone number.');
+    await db.prepare('UPDATE volunteers SET phone = ?, updated_at = ? WHERE id = ?').bind(phone, t, v.id).run();
+  }
+
+  const already = await db.prepare('SELECT id FROM assignments WHERE shift_id = ? AND volunteer_id = ? AND removed_at IS NULL').bind(s.id, v.id).first();
+  if (already) return bad(c, 'You’re already on this shift.');
+  await db.batch([
+    db.prepare('INSERT INTO assignments (shift_id, volunteer_id, role, detail, assigned_by, created_at, self_joined) VALUES (?, ?, ?, ?, ?, ?, 1)')
+      .bind(s.id, v.id, b.role, detail, v.name, t),
+    logStmt(db, s.month_id, v.name, `Joined ${shiftLine({ date: s.date, start: s.start_time, end: s.end_time, label: s.label })} as ${ROLE_NAMES[b.role]} (from the calendar)`),
+  ]);
+  let emailed = false;
+  if (emailOn(c.env) && v.email) {
+    try { emailed = (await notifyMonth(c, { id: s.month_id, ym: s.ym }, v.id)).sent > 0; } catch (e) { console.error('join email', e); }
+  }
+  return c.json({ ok: true, token: newToken, emailed, email: v.email });
+});
+
 // "Can't make it anymore" on an assigned, upcoming shift.
 app.post('/api/assignments/:id/dropout', async (c) => {
   const db = c.env.DB;
@@ -1140,9 +1201,10 @@ async function notifyState(db, monthId) {
   return due;
 }
 
-async function notifyMonth(c, month) {
+// onlyVolunteerId: email just that person (used when someone joins a shift themselves).
+async function notifyMonth(c, month, onlyVolunteerId = null) {
   const db = c.env.DB;
-  const due = await notifyState(db, month.id);
+  const due = (await notifyState(db, month.id)).filter((p) => onlyVolunteerId == null || p.volunteer_id === onlyVolunteerId);
   const withEmail = due.filter((p) => p.email);
   const ml = monthLabel(month.ym);
   const msgs = [];
@@ -1184,7 +1246,7 @@ async function notifyMonth(c, month) {
     await db.batch(okMsgs.map((m) => db.prepare(
       'INSERT INTO notified (month_id, volunteer_id, summary, at) VALUES (?, ?, ?, ?) ON CONFLICT(month_id, volunteer_id) DO UPDATE SET summary = excluded.summary, at = excluded.at'
     ).bind(month.id, m._p.volunteer_id, m._p.summary, t)));
-    await logStmt(db, month.id, c.get('admin'), `Emailed ${r.sent} ${r.sent === 1 ? 'person' : 'people'} about their shifts`).run();
+    if (onlyVolunteerId == null) await logStmt(db, month.id, c.get('admin'), `Emailed ${r.sent} ${r.sent === 1 ? 'person' : 'people'} about their shifts`).run();
   }
   return result;
 }
@@ -1291,7 +1353,7 @@ app.get('/api/admin/months/:id', async (c) => {
     availability: avail.map((a) => ({ volunteer_id: respById[a.response_id].volunteer_id, shift_id: a.shift_id, role: a.role, detail: a.detail })),
     assignments: assigns.map((a) => ({
       id: a.id, shift_id: a.shift_id, volunteer_id: a.volunteer_id, role: a.role, detail: a.detail,
-      dropped: !!a.dropout_at, dropout_note: a.dropout_note, assigned_by: a.assigned_by,
+      dropped: !!a.dropout_at, dropout_note: a.dropout_note, assigned_by: a.assigned_by, self: !!a.self_joined,
     })),
     log,
     email,

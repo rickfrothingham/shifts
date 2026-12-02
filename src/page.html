@@ -167,6 +167,7 @@
   .dayhead .btn { white-space: nowrap; }
   .dayhead .prevd { justify-self: start; padding-left: 0; }
   .dayhead .nextd { justify-self: end; padding-right: 0; }
+  .joinedhead { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; border-top: 1.5px dashed var(--line); margin: 8px 0 2px; padding-top: 8px; }
   .needpart { color: var(--warn); font-size: 13px; font-weight: 600; margin-top: 6px; }
   .remaining { font-size: 14px; margin-top: 12px; font-weight: 600; color: var(--soon); }
   .remaining.done { color: var(--ok); }
@@ -649,7 +650,9 @@ function openDaySheet(month, ymd) {
     return h('div', { class: 'pshift' }, head,
       s.people.length ? s.people.map((p) => h('div', { class: 'person' }, badge(p.role), h('span', {}, p.name), h('span', { class: 'detail' }, ROLE[p.role].name + (p.detail ? `: ${p.detail}` : ''))))
         : h('div', { class: 'nobody' }, 'No one yet'),
-      h('button', { class: 'btn link small', style: 'margin-top:4px', onclick: () => addToCalendar(s) }, '+ Add to calendar'));
+      h('div', { class: 'row', style: 'margin-top:8px' },
+        s.date >= PUB.today ? h('button', { class: 'btn small primary', onclick: () => joinSheet(s) }, 'Join this shift') : null,
+        h('button', { class: 'btn link small', onclick: () => addToCalendar(s) }, '+ Add to calendar')));
   });
   openSheet(fmtDayLong(ymd), blocks);
 }
@@ -657,6 +660,87 @@ function openDaySheet(month, ymd) {
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast('Copied'); }
   catch { toast('Couldn’t copy. Press and hold the text to copy it.'); }
+}
+
+// ---------- join a published shift ----------
+// Recognized people pick a role and join. Everyone else enters name + email first (like signup
+// step 1); if we know that email, we send their link instead of letting this device join as them.
+let J = null;
+function joinSheet(s) {
+  J = { s, step: PUB.me ? 2 : 1, name: '', email: '', phone: '', role: null, detail: '', flag: false, known: null };
+  renderJoin();
+}
+function renderJoin() {
+  const { s } = J;
+  const title = `Join: ${fmtDay(s.date)}, ${shiftTitle(s)}`;
+  const err = h('div', { class: 'err' });
+  if (J.step === 1) {
+    const name = h('input', { autocomplete: 'name', value: J.name, maxlength: 80, oninput: (e) => { J.name = e.target.value; } });
+    const email = h('input', { type: 'email', autocomplete: 'email', value: J.email, maxlength: 120, oninput: (e) => { J.email = e.target.value; } });
+    const next = async (e) => {
+      e.preventDefault(); err.textContent = '';
+      if (!J.name.trim()) { err.textContent = 'Please enter your name.'; return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(J.email.trim())) { err.textContent = 'Please enter your email.'; return; }
+      try {
+        const r = await api('POST', '/api/signup/check-email', { email: J.email.trim() });
+        if (r.known) { J.known = r; J.step = 'known'; } else J.step = 2;
+        renderJoin();
+      } catch (x) { err.textContent = x.message; }
+    };
+    openSheet(title, h('form', { onsubmit: next },
+      h('p', { class: 'steplabel' }, 'Hoo are You?'),
+      h('label', { class: 'f' }, 'Your name'), name,
+      h('label', { class: 'f' }, 'Email'), email,
+      h('p', { class: 'small muted' }, 'We’ll email you the shift details.'), err,
+      h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: closeSheet }, 'Cancel'), h('button', { class: 'btn primary', type: 'submit' }, 'Next'))));
+    setTimeout(() => (J.name ? email : name).focus(), 50);
+    return;
+  }
+  if (J.step === 'known') {
+    const r = J.known || {};
+    openSheet('Welcome back!',
+      h('p', {}, 'Looks like you’ve signed up before with ', h('b', {}, J.email.trim()), '.'),
+      h('div', { class: 'panel', style: 'background:var(--bg)' },
+        h('p', { style: 'margin:0' }, r.emailed ? 'We’ve just emailed you your personal link.' : r.limited ? 'We’ve already emailed you your personal link recently.' : 'Use “Email me my link” at the bottom of the page to get your personal link.'),
+        h('p', { class: 'small muted', style: 'margin:6px 0 0' }, 'Open it on this phone or computer, then tap this shift again to join. Not there in a few minutes? Check your spam folder.')),
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: closeSheet }, 'OK')));
+    return;
+  }
+  // Step 2: role (+ which part), phone if we don't have one, then join.
+  const needPhone = !PUB.me || !PUB.me.phone;
+  const roleBtns = h('div', { class: 'roles' }, ['full', 'partial', 'shadow'].map((r) =>
+    h('button', { class: `rolebtn ${r}` + (J.role === r ? ' on' : ''), onclick: () => { J.role = r; renderJoin(); } }, badge(r), ROLE[r].name)));
+  const part = J.role === 'partial' ? h('input', { value: J.detail, maxlength: 120, placeholder: 'Which part? e.g. until 8pm', oninput: (e) => { J.detail = e.target.value; warn.hidden = !!e.target.value.trim() || !J.flag; } }) : null;
+  const warn = h('div', { class: 'needpart', hidden: !(J.flag && J.role === 'partial' && !J.detail.trim()) }, 'Required: say which part of the shift you can do.');
+  const phone = needPhone ? h('input', { type: 'tel', autocomplete: 'tel', value: J.phone, maxlength: 40, oninput: (e) => { J.phone = e.target.value; } }) : null;
+  const go = async (e) => {
+    err.textContent = '';
+    if (!J.role) { err.textContent = 'Choose how you’d like to help.'; return; }
+    if (J.role === 'partial' && !J.detail.trim()) { J.flag = true; warn.hidden = false; return; }
+    if (needPhone && J.phone.replace(/\D/g, '').length < 7) { err.textContent = 'Please enter your phone number.'; return; }
+    e.target.disabled = true;
+    try {
+      const r = await api('POST', `/api/shifts/${s.id}/join`, { role: J.role, detail: J.detail, name: J.name, email: J.email, phone: J.phone });
+      if (r.known) { J.known = r; J.step = 'known'; renderJoin(); return; }
+      if (r.token) saveToken(r.token);
+      closeSheet();
+      toast(r.emailed ? 'You’re on the shift! We emailed you the details.' : 'You’re on the shift!');
+      loadPublic();
+    } catch (x) { err.textContent = x.message; e.target.disabled = false; }
+  };
+  openSheet(title,
+    PUB.me ? null : h('p', { class: 'small' }, 'Joining as ', h('b', {}, J.name.trim()), ` (${J.email.trim()})`),
+    h('p', { class: 'steplabel' }, 'How would you like to help?'),
+    s.people.length ? h('p', { class: 'small muted', style: 'margin:2px 0 8px' }, 'Already on it: ' + s.people.map((p) => p.name).join(', ')) : null,
+    roleBtns,
+    part ? h('div', { style: 'margin-top:8px' }, part) : null, warn,
+    h('p', { class: 'small muted', style: 'margin:10px 0 0' }, J.role ? ROLE_DUTY(J.role, J.detail) : ''),
+    needPhone ? [h('label', { class: 'f' }, 'Phone number'), phone,
+      h('p', { class: 'small muted', style: 'margin-top:4px' }, 'Phone number will only be shared with admins and others assigned to your shift(s), for any shift coordination needs.')] : null,
+    err,
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn', onclick: () => { if (PUB.me) closeSheet(); else { J.step = 1; renderJoin(); } } }, PUB.me ? 'Cancel' : 'Back'),
+      h('button', { class: 'btn primary', onclick: go }, 'Join Shift')));
 }
 
 // ---------- my link / forget / dropout ----------
@@ -1259,8 +1343,9 @@ function scheduleIssues(d) {
 
   // High
   add(high, 'Assigned more shifts than they asked for', Object.entries(byPerson)
-    .filter(([vid, ss]) => people[vid]?.max != null && ss.length > people[vid].max)
-    .map(([vid, ss]) => `${name(vid)}: ${ss.length} shifts, asked for ${people[vid].max_shifts} or fewer`));
+    .map(([vid]) => [vid, on.filter((a) => a.volunteer_id === Number(vid) && !a.self).length])
+    .filter(([vid, n]) => people[vid]?.max != null && n > people[vid].max)
+    .map(([vid, n]) => `${name(vid)}: ${n} shifts, asked for ${people[vid].max_shifts} or fewer`));
   const thin = [], noLead = [];
   for (const s of running) {
     const here = on.filter((a) => a.shift_id === s.id);
@@ -1444,7 +1529,8 @@ function monthCounts(d) {
   // How many running shifts each person is on this month (not counting "can't make it").
   const running = new Set(d.shifts.filter((s) => s.running).map((s) => s.id));
   const n = {};
-  for (const a of d.assignments) if (running.has(a.shift_id) && !a.dropped) n[a.volunteer_id] = (n[a.volunteer_id] || 0) + 1;
+  // Shifts people joined themselves from the calendar don't count toward their max.
+  for (const a of d.assignments) if (running.has(a.shift_id) && !a.dropped && !a.self) n[a.volunteer_id] = (n[a.volunteer_id] || 0) + 1;
   return n;
 }
 function coverage(d, s) {
@@ -1478,7 +1564,10 @@ function cardsView(d) {
       r.asg = a; if (a.detail) r.detail = a.detail;
       rows.set(a.volunteer_id, r);
     }
-    const list = [...rows.values()].sort((x, y) => ROLES.indexOf(x.offered) - ROLES.indexOf(y.offered) || (people[x.vid]?.name || '').localeCompare(people[y.vid]?.name || ''));
+    const sorted = [...rows.values()].sort((x, y) => ROLES.indexOf(x.offered) - ROLES.indexOf(y.offered) || (people[x.vid]?.name || '').localeCompare(people[y.vid]?.name || ''));
+    // People who joined from the calendar go in their own group at the bottom.
+    const list = sorted.filter((r) => !(r.asg && r.asg.self));
+    const joined = sorted.filter((r) => r.asg && r.asg.self).map((r) => ({ ...r, offered: r.asg.role }));
     const lead = assigned.find((a) => a.role === 'lead' && !a.dropped);
 
     const runToggle = h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: s.running, onchange: async (e) => {
@@ -1487,6 +1576,7 @@ function cardsView(d) {
 
     const body = s.running ? h('div', { class: 'cardlist' },
       list.length ? list.map((r) => candRow(d, s, r, people[r.vid], counts[r.vid] || 0, lead)) : h('div', { class: 'small muted', style: 'padding:6px 4px' }, d.people.some((p) => p.responded) ? 'No one has marked this shift.' : 'No one on this shift yet.'),
+      joined.length ? [h('div', { class: 'joinedhead' }, 'Joined from the calendar'), joined.map((r) => candRow(d, s, r, people[r.vid], counts[r.vid] || 0, lead))] : null,
       h('button', { class: 'btn link small', onclick: () => addPersonSheet(d, s) }, '+ Add someone')) : h('div', { class: 'small muted', style: 'padding-top:6px' }, `Not running. ${avail.length} ${avail.length === 1 ? 'person' : 'people'} had marked it.`);
 
     return h('div', { class: `scard ${s.running ? 'cov-' + cov.cls : 'off'}` },
@@ -1503,10 +1593,11 @@ function candRow(d, s, r, p, count, lead) {
   if (!p) return null;
   const on = !!r.asg;
   const max = p.max;
-  const maxed = max !== null && count >= max;
-  const over = max !== null && count > max;
+  const self = !!(r.asg && r.asg.self);
+  const maxed = !self && max !== null && count >= max;
+  const over = !self && max !== null && count > max;
   const dropped = r.asg && r.asg.dropped;
-  const cnt = p.max_shifts ? `${count} of ${p.max_shifts}` : (count ? `${count} assigned` : 'added by hand');
+  const cnt = r.asg && r.asg.self ? 'joined' : p.max_shifts ? `${count} of ${p.max_shifts}` : (count ? `${count} assigned` : 'added by hand');
   const shownRole = on ? r.asg.role : r.offered;
   const run = async (fn) => { try { await fn(); loadAdmin(); } catch (e) { toast(e.message); } };
   const assignAs = (role) => run(async () => {
@@ -1592,6 +1683,8 @@ async function addPersonSheet(d, s) {
 function peopleTable(d) {
   if (!d.people.length) return null;
   const counts = monthCounts(d);
+  const joinedCount = {};
+  for (const a of d.assignments) if (a.self && !a.dropped) joinedCount[a.volunteer_id] = (joinedCount[a.volunteer_id] || 0) + 1;
   const availCount = {};
   for (const a of d.availability) availCount[a.volunteer_id] = (availCount[a.volunteer_id] || 0) + 1;
   const rows = [...d.people].sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
@@ -1602,7 +1695,7 @@ function peopleTable(d) {
         h('button', { class: 'btn small', style: 'margin-top:6px', onclick: () => editPersonSheet(d, p) }, 'Edit')),
       h('td', {}, p.phone ? h('div', {}, h('a', { href: 'tel:' + p.phone }, p.phone)) : null, p.email ? h('div', {}, h('a', { href: 'mailto:' + p.email }, p.email)) : null),
       h('td', {}, p.responded ? availCount[p.volunteer_id] || 0 : '–'),
-      h('td', { style: p.max !== null && n > p.max ? 'color:var(--soon);font-weight:700' : '' }, n),
+      h('td', { style: p.max !== null && n > p.max ? 'color:var(--soon);font-weight:700' : '' }, n, joinedCount[p.volunteer_id] ? h('div', { class: 'small muted' }, `+${joinedCount[p.volunteer_id]} joined`) : null),
       h('td', {}, p.max_shifts || '–'),
       h('td', { class: 'small' }, p.note || ''));
   });
