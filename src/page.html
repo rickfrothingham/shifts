@@ -1398,6 +1398,12 @@ function scheduleIssues(d) {
   for (const a of on) if (a.role === 'lead') leads[a.volunteer_id] = (leads[a.volunteer_id] || 0) + 1;
   add(med, 'Leading more than 2 shifts', Object.entries(leads).filter(([, n]) => n > 2).map(([vid, n]) => `${name(vid)}: lead on ${n} shifts`));
   add(med, 'Signed up but not on any shift', d.people.filter((p) => p.responded && !byPerson[p.volunteer_id]).map((p) => p.name));
+  // Household check: Rick and Megan on the same shift means arranging childcare. Matched by first name.
+  const first = (vid) => (people[vid]?.name || '').trim().split(/\s+/)[0].toLowerCase();
+  add(med, 'Rick and Megan are both assigned to the same shift, confirm childcare before continuing', running.filter((s) => {
+    const names = new Set(on.filter((a) => a.shift_id === s.id).map((a) => first(a.volunteer_id)));
+    return names.has('rick') && names.has('megan');
+  }).map(when));
   add(med, 'Same person on more than one Saturday this month', sats);
   add(med, 'Same person on more than one day in the same week (Mon–Sun)', weeks);
   return { high, med };
