@@ -167,6 +167,7 @@
   .dayhead .btn { white-space: nowrap; }
   .dayhead .prevd { justify-self: start; padding-left: 0; }
   .dayhead .nextd { justify-self: end; padding-right: 0; }
+  .reqrow { background: color-mix(in srgb, var(--soon) 10%, transparent); }
   .joinedhead { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; border-top: 1.5px dashed var(--line); margin: 8px 0 2px; padding-top: 8px; }
   .needpart { color: var(--warn); font-size: 13px; font-weight: 600; margin-top: 6px; }
   .remaining { font-size: 14px; margin-top: 12px; font-weight: 600; color: var(--soon); }
@@ -255,6 +256,10 @@
   .cand.dropped .nm { text-decoration: line-through; }
   .mynote { background: var(--panel); border-left: 3px solid var(--brand); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
   .cancelreq { font-size: 13px; font-weight: 600; color: var(--warn); margin-top: 6px; }
+  .reqtag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--soon); border: 1.5px solid var(--soon); border-radius: 999px; padding: 0 6px; margin-left: 6px; white-space: nowrap; }
+  .person.requested { opacity: .75; } .person.requested > span:nth-child(2) { font-style: italic; }
+  .reqnote { font-size: 14px; color: var(--soon); font-weight: 600; margin-top: 8px; }
+  .day.requested { border: 2px dashed var(--soon); }
   .crewnote { font-size: 13px; white-space: pre-wrap; background: var(--panel); border-radius: 6px; padding: 4px 8px; margin-top: 4px; }
   .mynote-text { white-space: pre-wrap; font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
   .mynote .row .btn.link { padding-left: 0; }
@@ -485,7 +490,13 @@ function renderPublic() {
   if (d.me && d.me.shifts.length) {
     parts.push(h('section', { class: 'narrow' },
       h('h2', { style: 'font-size:18px' }, 'Thanks for helping keep the project going! Your upcoming shifts:'),
-      h('div', { class: 'days' }, d.me.shifts.map((s) => h('div', { class: 'day' },
+      h('div', { class: 'days' }, d.me.shifts.map((s) => s.requested ? h('div', { class: 'day requested' },
+        h('div', { class: 'day-head' }, fmtDayLong(s.date), ' ', h('span', { class: 'reqtag' }, 'requested')),
+        h('div', { class: 'shift-time' }, shiftTitle(s)),
+        h('div', { class: 'person' }, badge(s.role), ROLE[s.role].name, s.detail ? h('span', { class: 'detail' }, s.detail) : null),
+        h('div', { class: 'reqnote' }, 'Waiting for an admin to approve. You’ll get an email once you’re on the shift.'),
+        h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn small', onclick: () => withdrawRequest(s) }, 'Withdraw request')))
+      : h('div', { class: 'day' },
         h('div', { class: 'day-head' }, fmtDayLong(s.date)),
         h('div', { class: 'shift-time' }, shiftTitle(s)),
         h('div', { class: 'person' }, badge(s.role), ROLE[s.role].name, s.detail ? h('span', { class: 'detail' }, s.detail) : null),
@@ -511,7 +522,7 @@ function renderPublic() {
   if (signupSection && signupsOpen) parts.push(signupSection);
 
   // Published months
-  const myShiftIds = new Set(d.me ? d.me.shifts.filter((x) => !x.dropped).map((x) => x.shift_id) : []);
+  const myShiftIds = new Set(d.me ? d.me.shifts.filter((x) => !x.dropped && !x.requested).map((x) => x.shift_id) : []);
   // Unrecognized visitor looking at a published calendar: offer their link right above it.
   const linkOnTop = !d.me && d.email_enabled && d.published.length > 0;
   if (linkOnTop) parts.push(h('p', { class: 'small narrow', style: 'text-align:center;margin:18px auto 0' },
@@ -558,7 +569,8 @@ function renderPublic() {
 }
 
 function personRow(p) {
-  return h('div', { class: 'person' }, badge(p.role), h('span', {}, p.name), p.detail ? h('span', { class: 'detail' }, p.detail) : null);
+  return h('div', { class: 'person' + (p.requested ? ' requested' : '') }, badge(p.role), h('span', {}, p.name),
+    p.detail ? h('span', { class: 'detail' }, p.detail) : null, p.requested ? h('span', { class: 'reqtag' }, 'requested') : null);
 }
 function shiftBlock(s, { compact, mine, tag = true }) {
   return h('div', { class: 'shift' + (mine ? ' mine' : '') },
@@ -662,7 +674,9 @@ function crewLine(c) {
 function openDaySheet(month, ymd) {
   const shifts = month.shifts.filter((s) => s.date === ymd);
   const blocks = shifts.map((s) => {
-    const my = PUB.me && PUB.me.shifts.find((x) => x.shift_id === s.id);
+    const mineAny = PUB.me && PUB.me.shifts.find((x) => x.shift_id === s.id);
+    const my = mineAny && !mineAny.requested ? mineAny : null;
+    const myReq = mineAny && mineAny.requested ? mineAny : null;
     const head = h('div', { class: 'pshift-head' }, shiftTitle(s));
     if (my) {
       return h('div', { class: 'pshift', style: 'border-color:var(--brand)' }, head,
@@ -683,10 +697,13 @@ function openDaySheet(month, ymd) {
           h('button', { class: 'btn small danger', onclick: () => dropout(my, false) }, 'Edit/cancel shift')));
     }
     return h('div', { class: 'pshift' }, head,
-      s.people.length ? s.people.map((p) => h('div', { class: 'person' }, badge(p.role), h('span', {}, p.name), h('span', { class: 'detail' }, ROLE[p.role].name + (p.detail ? `: ${p.detail}` : ''))))
+      s.people.length ? s.people.map((p) => h('div', { class: 'person' + (p.requested ? ' requested' : '') }, badge(p.role), h('span', {}, p.name),
+        h('span', { class: 'detail' }, ROLE[p.role].name + (p.detail ? `: ${p.detail}` : '')), p.requested ? h('span', { class: 'reqtag' }, 'requested') : null))
         : h('div', { class: 'nobody' }, 'No one yet'),
+      myReq ? h('div', { class: 'reqnote' }, 'You’ve asked to join this shift. An admin will review it, and you’ll get an email once you’re approved.',
+        h('div', {}, h('button', { class: 'btn link small', style: 'padding-left:0', onclick: () => withdrawRequest(myReq) }, 'Withdraw request'))) : null,
       h('div', { class: 'row', style: 'margin-top:8px' },
-        s.date >= PUB.today ? h('button', { class: 'btn small primary', onclick: () => joinSheet(s) }, 'Join this shift') : null,
+        s.date >= PUB.today && !myReq ? h('button', { class: 'btn small primary', onclick: () => joinSheet(s) }, 'Request to join') : null,
         h('button', { class: 'btn link small', onclick: () => addToCalendar(s) }, '+ Add to calendar')));
   });
   openSheet(fmtDayLong(ymd), blocks);
@@ -707,7 +724,7 @@ function joinSheet(s) {
 }
 function renderJoin() {
   const { s } = J;
-  const title = `Join: ${fmtDay(s.date)}, ${shiftTitle(s)}`;
+  const title = `Request to join: ${fmtDay(s.date)}, ${shiftTitle(s)}`;
   const err = h('div', { class: 'err' });
   if (J.step === 1) {
     const name = h('input', { autocomplete: 'name', value: J.name, maxlength: 80, oninput: (e) => { J.name = e.target.value; } });
@@ -726,7 +743,7 @@ function renderJoin() {
       h('p', { class: 'steplabel' }, 'Hoo are You?'),
       h('label', { class: 'f' }, 'Your name'), name,
       h('label', { class: 'f' }, 'Email'), email,
-      h('p', { class: 'small muted' }, 'We’ll email you the shift details.'), err,
+      h('p', { class: 'small muted' }, 'We’ll email you once an admin approves your request.'), err,
       h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: closeSheet }, 'Cancel'), h('button', { class: 'btn primary', type: 'submit' }, 'Next'))));
     setTimeout(() => (J.name ? email : name).focus(), 50);
     return;
@@ -737,7 +754,7 @@ function renderJoin() {
       h('p', {}, 'Looks like you’ve signed up before with ', h('b', {}, J.email.trim()), '.'),
       h('div', { class: 'panel', style: 'background:var(--bg)' },
         h('p', { style: 'margin:0' }, r.emailed ? 'We’ve just emailed you your personal link.' : r.limited ? 'We’ve already emailed you your personal link recently.' : 'Use “Email me my link” at the bottom of the page to get your personal link.'),
-        h('p', { style: 'margin:8px 0 0' }, h('b', {}, 'To join this shift: '), 'open the link in that email first, then tap “Join this shift” again.'),
+        h('p', { style: 'margin:8px 0 0' }, h('b', {}, 'To join this shift: '), 'open the link in that email first, then tap “Request to join” again.'),
         h('p', { class: 'small muted', style: 'margin:6px 0 0' }, 'Open it on this phone or computer. Not there in a few minutes? Check your spam folder.')),
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: closeSheet }, 'OK')));
     return;
@@ -760,13 +777,14 @@ function renderJoin() {
       if (r.known) { J.known = r; J.step = 'known'; renderJoin(); return; }
       if (r.token) saveToken(r.token);
       closeSheet();
-      toast(r.emailed ? 'You’re on the shift! We emailed you the details.' : 'You’re on the shift!');
+      toast('Request sent! An admin will review it, and you’ll get an email once you’re approved.');
       loadPublic();
     } catch (x) { err.textContent = x.message; e.target.disabled = false; }
   };
   openSheet(title,
     PUB.me ? null : h('p', { class: 'small' }, 'Joining as ', h('b', {}, J.name.trim()), ` (${J.email.trim()})`),
     h('p', { class: 'steplabel' }, 'How would you like to help?'),
+    h('p', { class: 'small muted', style: 'margin:2px 0 6px' }, 'An admin will review your request before you’re added to the shift.'),
     s.people.length ? h('p', { class: 'small muted', style: 'margin:2px 0 8px' }, 'Already on it: ' + s.people.map((p) => p.name).join(', ')) : null,
     roleBtns,
     part ? h('div', { style: 'margin-top:8px' }, part) : null, warn,
@@ -776,7 +794,7 @@ function renderJoin() {
     err,
     h('div', { class: 'actions' },
       h('button', { class: 'btn', onclick: () => { if (PUB.me) closeSheet(); else { J.step = 1; renderJoin(); } } }, PUB.me ? 'Cancel' : 'Back'),
-      h('button', { class: 'btn primary', onclick: go }, 'Join Shift')));
+      h('button', { class: 'btn primary', onclick: go }, 'Request to join')));
 }
 
 // ---------- my link / forget / dropout ----------
@@ -812,6 +830,11 @@ function forgetMe() {
     h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Cancel'),
       h('button', { class: 'btn primary', onclick: async () => { try { await api('POST', '/api/me/forget', {}); } catch {} saveToken(''); closeSheet(); loadPublic(); } }, 'Forget me on this device')));
 }
+async function withdrawRequest(s) {
+  try { await api('POST', `/api/assignments/${s.assignment_id}/withdraw`); closeSheet(); toast('Request withdrawn'); loadPublic(); }
+  catch (x) { toast(x.message); }
+}
+
 // The note this person sent admins about a shift, with Edit / Remove.
 function myNote(s) {
   if (!s.note) return null;
@@ -1411,10 +1434,12 @@ function stageActions(d) {
     const drops = d.assignments.filter((a) => a.dropped).length;
     const notes = d.assignments.filter((a) => a.note).length;
     const leadReqs = d.assignments.filter((a) => a.cancel_req).length;
+    const joinReqs = d.assignments.filter((a) => a.requested).length;
     put(bar,
       h('span', { class: 'small muted' }, 'Live on the public page. Changes you make below show up right away.'),
       drops ? h('span', { class: 'pill red' }, `${drops} can’t make it`) : null,
       leadReqs ? h('span', { class: 'pill red' }, `${leadReqs} lead cancellation request${leadReqs === 1 ? '' : 's'}`) : null,
+      joinReqs ? h('span', { class: 'pill amber' }, `${joinReqs} request${joinReqs === 1 ? '' : 's'} to join`) : null,
       notes ? h('span', { class: 'pill amber' }, `${notes} note${notes === 1 ? '' : 's'} from volunteers`) : null,
       emailPanel(d),
       h('div', { class: 'row', style: 'width:100%' }, h('span', { class: 'spacer' }),
@@ -1431,7 +1456,7 @@ function scheduleIssues(d) {
   const people = Object.fromEntries(d.people.map((p) => [p.volunteer_id, p]));
   const name = (vid) => people[vid]?.name || 'Someone';
   const when = (s) => `${fmtDay(s.date)}, ${shiftTitle(s)}`;
-  const on = d.assignments.filter((a) => shiftById[a.shift_id] && !a.dropped);
+  const on = d.assignments.filter((a) => shiftById[a.shift_id] && !a.dropped && !a.requested);
   const byPerson = {};
   for (const a of on) (byPerson[a.volunteer_id] ||= []).push(shiftById[a.shift_id]);
   const weekOf = (ymd) => { const t = dateObj(ymd); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return `${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`; };
@@ -1473,6 +1498,8 @@ function scheduleIssues(d) {
     for (const s of ss) (wk[weekOf(s.date)] ||= new Set()).add(s.date);
     for (const days of Object.values(wk)) if (days.size > 1) weeks.push(`${name(vid)}: ${[...days].sort().map(fmtDay).join(', ')}`);
   }
+  add(med, 'Requests to join waiting for approval', d.assignments.filter((a) => shiftById[a.shift_id] && a.requested)
+    .map((a) => `${name(a.volunteer_id)}: ${when(shiftById[a.shift_id])} (${ROLE[a.role].name})`));
   add(med, 'Shifts with more than 1 person shadowing', running
     .map((s) => [s, on.filter((a) => a.shift_id === s.id && a.role === 'shadow').length])
     .filter(([, n]) => n > 1).map(([s, n]) => `${when(s)}: ${n} shadowing`));
@@ -1644,11 +1671,11 @@ function monthCounts(d) {
   const running = new Set(d.shifts.filter((s) => s.running).map((s) => s.id));
   const n = {};
   // Shifts people joined themselves from the calendar don't count toward their max.
-  for (const a of d.assignments) if (running.has(a.shift_id) && !a.dropped && !a.self) n[a.volunteer_id] = (n[a.volunteer_id] || 0) + 1;
+  for (const a of d.assignments) if (running.has(a.shift_id) && !a.dropped && !a.self && !a.requested) n[a.volunteer_id] = (n[a.volunteer_id] || 0) + 1;
   return n;
 }
 function coverage(d, s) {
-  const on = d.assignments.filter((a) => a.shift_id === s.id && !a.dropped);
+  const on = d.assignments.filter((a) => a.shift_id === s.id && !a.dropped && !a.requested);
   const leads = on.filter((a) => a.role === 'lead').length;
   const helpers = on.filter((a) => a.role === 'full' || a.role === 'partial').length;
   const shadows = on.filter((a) => a.role === 'shadow').length;
@@ -1688,6 +1715,16 @@ function resetCardsSheet(m) {
       } }, 'Continue')));
 }
 
+// A request to join from the calendar: Approve (they're on the shift and get emailed) or Decline.
+function requestRow(a, p) {
+  const go = async (fn, msg) => { try { const r = await fn(); toast(typeof msg === 'function' ? msg(r) : msg); loadAdmin(); } catch (x) { toast(x.message); } };
+  return h('div', { class: 'cand reqrow' },
+    h('div', { class: 'nm' }, (p && p.name) || 'Someone', h('small', {}, ROLE[a.role].name + (a.detail ? `: ${a.detail}` : ''))),
+    h('span', { class: 'opts' },
+      h('button', { class: 'opt', onclick: () => go(() => api('DELETE', `/api/admin/assignments/${a.id}`), 'Request declined') }, 'Decline'),
+      h('button', { class: `opt ${a.role} on`, onclick: () => go(() => api('PATCH', `/api/admin/assignments/${a.id}`, { approve: true }), (r) => r.emailed ? 'Approved. They’ve been emailed.' : 'Approved') }, badge(a.role), 'Approve')));
+}
+
 function cardsView(d) {
   if (!d.shifts.length) return h('div', { class: 'empty' }, 'No shifts in this month yet.');
   const counts = monthCounts(d);
@@ -1709,10 +1746,10 @@ function cardsView(d) {
       rows.set(a.volunteer_id, r);
     }
     const sorted = rowOrder(s.id, [...rows.values()], people);
-    // People who joined from the calendar go in their own group at the bottom.
-    const list = sorted.filter((r) => !(r.asg && r.asg.self));
-    const joined = sorted.filter((r) => r.asg && r.asg.self).map((r) => ({ ...r, offered: r.asg.role }));
-    const lead = assigned.find((a) => a.role === 'lead' && !a.dropped);
+    // Requests to join from the calendar go in their own group at the bottom until approved.
+    const list = sorted.filter((r) => !(r.asg && r.asg.requested));
+    const pending = sorted.filter((r) => r.asg && r.asg.requested);
+    const lead = assigned.find((a) => a.role === 'lead' && !a.dropped && !a.requested);
 
     const runToggle = h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: s.running, onchange: async (e) => {
       try { await api('PATCH', `/api/admin/shifts/${s.id}`, { running: e.target.checked }); loadAdmin(); } catch (x) { toast(x.message); }
@@ -1720,7 +1757,7 @@ function cardsView(d) {
 
     const body = s.running ? h('div', { class: 'cardlist' },
       list.length ? list.map((r) => candRow(d, s, r, people[r.vid], counts[r.vid] || 0, lead)) : h('div', { class: 'small muted', style: 'padding:6px 4px' }, d.people.some((p) => p.responded) ? 'No one has marked this shift.' : 'No one on this shift yet.'),
-      joined.length ? [h('div', { class: 'joinedhead' }, 'Joined from the calendar'), joined.map((r) => candRow(d, s, r, people[r.vid], counts[r.vid] || 0, lead))] : null,
+      pending.length ? [h('div', { class: 'joinedhead' }, 'Requested from the calendar'), pending.map((r) => requestRow(r.asg, people[r.vid]))] : null,
       h('button', { class: 'btn link small', onclick: () => addPersonSheet(d, s) }, '+ Add someone')) : h('div', { class: 'small muted', style: 'padding-top:6px' }, `Not running. ${avail.length} ${avail.length === 1 ? 'person' : 'people'} had marked it.`);
 
     return h('div', { class: `scard ${s.running ? 'cov-' + cov.cls : 'off'}` },
@@ -1741,7 +1778,7 @@ function candRow(d, s, r, p, count, lead) {
   const maxed = !self && max !== null && count >= max;
   const over = !self && max !== null && count > max;
   const dropped = r.asg && r.asg.dropped;
-  const cnt = r.asg && r.asg.self ? 'joined' : p.max_shifts ? `${count} of ${p.max_shifts}` : (count ? `${count} assigned` : 'added by hand');
+  const cnt = p.max_shifts ? `${count} of ${p.max_shifts}` : (count ? `${count} assigned` : 'added by hand');
   const run = async (fn) => { try { await fn(); loadAdmin(); } catch (e) { toast(e.message); } };
   const assignAs = (role) => run(async () => {
     // replace_lead: picking a new lead switches it (old lead becomes Full if the new one was Full, else comes off).
@@ -1839,7 +1876,7 @@ function peopleTable(d) {
   if (!d.people.length) return null;
   const counts = monthCounts(d);
   const joinedCount = {};
-  for (const a of d.assignments) if (a.self && !a.dropped) joinedCount[a.volunteer_id] = (joinedCount[a.volunteer_id] || 0) + 1;
+  for (const a of d.assignments) if (a.self && !a.dropped && !a.requested) joinedCount[a.volunteer_id] = (joinedCount[a.volunteer_id] || 0) + 1;
   const availCount = {};
   for (const a of d.availability) availCount[a.volunteer_id] = (availCount[a.volunteer_id] || 0) + 1;
   const rows = [...d.people].sort((a, b) => a.name.localeCompare(b.name)).map((p) => {

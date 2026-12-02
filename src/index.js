@@ -187,6 +187,10 @@ const MIGRATIONS = [
   [
     `ALTER TABLE assignments ADD COLUMN cancel_requested_at TEXT`,
   ],
+  // 7: joining from the calendar is a request until an admin approves it
+  [
+    `ALTER TABLE assignments ADD COLUMN requested INTEGER NOT NULL DEFAULT 0`,
+  ],
 ];
 
 let schemaReady = null;
@@ -449,7 +453,7 @@ async function shiftsOf(db, monthIds, { runningOnly = false } = {}) {
 }
 async function liveAssignments(db, shiftIds) {
   if (!shiftIds.length) return [];
-  const q = `SELECT a.id, a.shift_id, a.volunteer_id, a.role, a.detail, a.dropout_at, a.dropout_note, a.assigned_by, a.self_joined, a.vnote, a.vnote_at, a.cancel_requested_at, v.name
+  const q = `SELECT a.id, a.shift_id, a.volunteer_id, a.role, a.detail, a.dropout_at, a.dropout_note, a.assigned_by, a.self_joined, a.requested, a.vnote, a.vnote_at, a.cancel_requested_at, v.name
              FROM assignments a JOIN volunteers v ON v.id = a.volunteer_id
              WHERE a.removed_at IS NULL AND v.deleted_at IS NULL AND a.shift_id IN (${shiftIds.map(() => '?').join(',')})
              ORDER BY a.id`;
@@ -464,7 +468,7 @@ async function crewOf(db, shiftIds) {
   const rows = (await db.prepare(
     `SELECT a.shift_id, a.volunteer_id, a.role, a.detail, a.vnote, a.cancel_requested_at, v.name, v.phone
      FROM assignments a JOIN volunteers v ON v.id = a.volunteer_id
-     WHERE a.removed_at IS NULL AND a.dropout_at IS NULL AND v.deleted_at IS NULL
+     WHERE a.removed_at IS NULL AND a.dropout_at IS NULL AND a.requested = 0 AND v.deleted_at IS NULL
        AND a.shift_id IN (${shiftIds.map(() => '?').join(',')})`
   ).bind(...shiftIds).all()).results;
   const out = {};
@@ -483,9 +487,10 @@ async function publishedSchedule(db, fromYm, { pastMonths = false } = {}) {
   const byShift = {};
   for (const a of assigns) {
     if (a.dropout_at) continue; // people who said they can't make it are not shown publicly
-    (byShift[a.shift_id] ||= []).push({ name: publicName(a.name), role: a.role, detail: a.detail });
+    (byShift[a.shift_id] ||= []).push({ name: publicName(a.name), role: a.role, detail: a.detail, requested: !!a.requested });
   }
-  for (const list of Object.values(byShift)) list.sort((x, y) => roleOrder(x.role) - roleOrder(y.role) || x.name.localeCompare(y.name));
+  // Requests to join (not yet approved) go last.
+  for (const list of Object.values(byShift)) list.sort((x, y) => (x.requested - y.requested) || roleOrder(x.role) - roleOrder(y.role) || x.name.localeCompare(y.name));
   return months.map((m) => ({
     id: m.id, ym: m.ym, label: monthLabel(m.ym),
     shifts: shifts.filter((s) => s.month_id === m.id).map((s) => ({
@@ -678,7 +683,7 @@ app.get('/api/public', async (c) => {
       `SELECT a.shift_id FROM assignments a WHERE a.volunteer_id = ? AND a.removed_at IS NULL`).bind(v.id).all()).results.map((r) => r.shift_id);
     const crew = await crewOf(db, mineIds);
     const mine = (await db.prepare(
-      `SELECT a.id, a.role, a.detail, a.dropout_at, a.vnote, a.cancel_requested_at, s.id AS shift_id, s.date, s.start_time, s.end_time, s.label
+      `SELECT a.id, a.role, a.detail, a.dropout_at, a.vnote, a.cancel_requested_at, a.requested, s.id AS shift_id, s.date, s.start_time, s.end_time, s.label
        FROM assignments a JOIN shifts s ON s.id = a.shift_id JOIN months m ON m.id = s.month_id
        WHERE a.volunteer_id = ? AND a.removed_at IS NULL AND s.deleted_at IS NULL AND s.running = 1
          AND m.status = 'published' AND m.deleted_at IS NULL AND s.date >= ?
@@ -691,11 +696,11 @@ app.get('/api/public', async (c) => {
         availability: avail.filter((a) => a.response_id === r.id).map((a) => ({ shift_id: a.shift_id, role: a.role, detail: a.detail })),
       }])),
       shifts: mine.map((a) => ({
-        assignment_id: a.id, role: a.role, detail: a.detail, dropped: !!a.dropout_at, note: a.vnote || '', cancel_requested: a.cancel_requested_at || null,
+        assignment_id: a.id, role: a.role, detail: a.detail, dropped: !!a.dropout_at, note: a.vnote || '', cancel_requested: a.cancel_requested_at || null, requested: !!a.requested,
         shift_id: a.shift_id, date: a.date, start: a.start_time, end: a.end_time, label: a.label,
         // Everyone else on this shift, with full names and phones: only ever sent to people on it.
         // ...and the notes they've left for the shift.
-        crew: (crew[a.shift_id] || []).filter((x) => x.volunteer_id !== v.id).map(({ name, role, detail, phone, vnote, cancel_requested_at }) => ({ name, role, detail, phone, note: vnote || '', cancel_requested: !!cancel_requested_at })),
+        crew: a.requested ? [] : (crew[a.shift_id] || []).filter((x) => x.volunteer_id !== v.id).map(({ name, role, detail, phone, vnote, cancel_requested_at }) => ({ name, role, detail, phone, note: vnote || '', cancel_requested: !!cancel_requested_at })),
       })),
     };
   }
@@ -949,20 +954,17 @@ app.post('/api/shifts/:id/join', async (c) => {
     await db.prepare('UPDATE volunteers SET phone = ?, updated_at = ? WHERE id = ?').bind(phone, t, v.id).run();
   }
 
-  const already = await db.prepare('SELECT id FROM assignments WHERE shift_id = ? AND volunteer_id = ? AND removed_at IS NULL').bind(s.id, v.id).first();
-  if (already) return bad(c, 'You’re already on this shift.');
+  const already = await db.prepare('SELECT id, requested FROM assignments WHERE shift_id = ? AND volunteer_id = ? AND removed_at IS NULL').bind(s.id, v.id).first();
+  if (already) return bad(c, already.requested ? 'You’ve already asked to join this shift.' : 'You’re already on this shift.');
+  // A request: they're listed as "requested" until an admin approves it (then they're emailed).
   await db.batch([
-    db.prepare('INSERT INTO assignments (shift_id, volunteer_id, role, detail, assigned_by, created_at, self_joined) VALUES (?, ?, ?, ?, ?, ?, 1)')
+    db.prepare('INSERT INTO assignments (shift_id, volunteer_id, role, detail, assigned_by, created_at, self_joined, requested) VALUES (?, ?, ?, ?, ?, ?, 1, 1)')
       .bind(s.id, v.id, b.role, detail, v.name, t),
-    logStmt(db, s.month_id, v.name, `Joined ${shiftLine({ date: s.date, start: s.start_time, end: s.end_time, label: s.label })} as ${ROLE_NAMES[b.role]} (from the calendar)`),
+    logStmt(db, s.month_id, v.name, `Requested to join ${shiftLine({ date: s.date, start: s.start_time, end: s.end_time, label: s.label })} as ${ROLE_NAMES[b.role]} (from the calendar)`),
   ]);
-  discordPost(c, [`➕ **${v.name}** joined ${shiftLine({ date: s.date, start: s.start_time, end: s.end_time, label: s.label })} as ${ROLE_NAMES[b.role]}`,
+  discordPost(c, [`🙋 **${v.name}** requested to join ${shiftLine({ date: s.date, start: s.start_time, end: s.end_time, label: s.label })} as ${ROLE_NAMES[b.role]}`,
     detail ? discordQuote(detail) : null]);
-  let emailed = false;
-  if (emailOn(c.env) && v.email) {
-    try { emailed = (await notifyMonth(c, { id: s.month_id, ym: s.ym }, v.id)).sent > 0; } catch (e) { console.error('join email', e); }
-  }
-  return c.json({ ok: true, token: newToken, emailed, email: v.email });
+  return c.json({ ok: true, requested: true, token: newToken, email: v.email });
 });
 
 // Notes about a shift you're on: they don't change the assignment, they just tell admins.
@@ -1010,6 +1012,19 @@ app.post('/api/assignments/:id/cancel-request', async (c) => {
   ]);
   discordPost(c, [`🚨 **${v.name}** requested Shift Lead cancellation: ${shiftLine({ date: a.date, start: a.start_time, end: a.end_time, label: a.label })}`,
     'They stay on the shift until an admin finds a replacement lead and takes them off.']);
+  return c.json({ ok: true });
+});
+
+// Withdraw a request to join (not yet approved): no admin needed.
+app.post('/api/assignments/:id/withdraw', async (c) => {
+  const db = c.env.DB;
+  const { v, a, err } = await myAssignment(c);
+  if (err) return err;
+  if (!a.requested) return bad(c, 'You’re already on this shift. Use “Edit/cancel shift” instead.');
+  await db.batch([
+    db.prepare('UPDATE assignments SET removed_at = ?, removed_by = ? WHERE id = ?').bind(now(), v.name, a.id),
+    logStmt(db, a.month_id, v.name, `${v.name} withdrew their request to join ${dayLabel(a.date)} ${timeLabel(a.start_time)}`),
+  ]);
   return c.json({ ok: true });
 });
 
@@ -1071,7 +1086,7 @@ function icsFold(line) {
 function shiftEvent(s, host, title, calName) {
   const dt = (d, t) => d.replace(/-/g, '') + 'T' + t.replace(':', '') + '00';
   const endDate = s.end <= s.start ? addDay(s.date) : s.date; // overnight shift
-  const lines = (s.people || []).map((p) => `${ROLE_NAMES[p.role]}: ${p.name}${p.detail ? ` (${p.detail})` : ''}`);
+  const lines = (s.people || []).filter((p) => !p.requested).map((p) => `${ROLE_NAMES[p.role]}: ${p.name}${p.detail ? ` (${p.detail})` : ''}`);
   const lead = (s.people || []).filter((p) => p.role === 'lead').map((p) => p.name);
   const summary = `${calName}${lead.length ? ' · Lead: ' + lead.join(', ') : ''}`;
   return [
@@ -1135,7 +1150,7 @@ app.get('/me/shift/:file{[0-9]+\\.ics}', async (c) => {
   const a = v ? await db.prepare(
     `SELECT a.role, a.detail, s.id, s.date, s.start_time, s.end_time, s.label FROM assignments a
      JOIN shifts s ON s.id = a.shift_id JOIN months m ON m.id = s.month_id
-     WHERE a.volunteer_id = ? AND a.shift_id = ? AND a.removed_at IS NULL AND s.deleted_at IS NULL AND m.status = 'published'`
+     WHERE a.volunteer_id = ? AND a.shift_id = ? AND a.removed_at IS NULL AND a.requested = 0 AND s.deleted_at IS NULL AND m.status = 'published'`
   ).bind(v.id, id).first() : null;
   if (!a) return c.redirect(`/shift/${id}.ics`, 302);
   const crew = ((await crewOf(db, [id]))[id] || []).filter((x) => x.volunteer_id !== v.id);
@@ -1267,7 +1282,7 @@ async function notifyState(db, monthId) {
     `SELECT a.volunteer_id, a.role, a.detail, a.dropout_at, s.id AS shift_id, s.date, s.start_time, s.end_time, s.label,
             v.name, v.email, v.phone
      FROM assignments a JOIN shifts s ON s.id = a.shift_id JOIN volunteers v ON v.id = a.volunteer_id
-     WHERE s.month_id = ? AND s.deleted_at IS NULL AND s.running = 1 AND a.removed_at IS NULL AND v.deleted_at IS NULL
+     WHERE s.month_id = ? AND s.deleted_at IS NULL AND s.running = 1 AND a.removed_at IS NULL AND a.requested = 0 AND v.deleted_at IS NULL
      ORDER BY s.date, s.start_time, s.id`
   ).bind(monthId).all()).results;
   const told = Object.fromEntries((await db.prepare('SELECT volunteer_id, summary FROM notified WHERE month_id = ?').bind(monthId).all()).results.map((r) => [r.volunteer_id, r.summary]));
@@ -1489,7 +1504,7 @@ app.get('/api/admin/months/:id', async (c) => {
     availability: avail.map((a) => ({ volunteer_id: respById[a.response_id].volunteer_id, shift_id: a.shift_id, role: a.role, detail: a.detail })),
     assignments: assigns.map((a) => ({
       id: a.id, shift_id: a.shift_id, volunteer_id: a.volunteer_id, role: a.role, detail: a.detail,
-      dropped: !!a.dropout_at, dropout_note: a.dropout_note, assigned_by: a.assigned_by, self: !!a.self_joined, note: a.vnote, note_at: a.vnote_at, cancel_req: a.cancel_requested_at,
+      dropped: !!a.dropout_at, dropout_note: a.dropout_note, assigned_by: a.assigned_by, self: !!a.self_joined, note: a.vnote, note_at: a.vnote_at, cancel_req: a.cancel_requested_at, requested: !!a.requested,
     })),
     log,
     email,
@@ -1641,8 +1656,21 @@ app.patch('/api/admin/assignments/:id', async (c) => {
     stmts.push(db.prepare("UPDATE assignments SET dropout_at = NULL, dropout_note = '' WHERE id = ?").bind(a.id));
     stmts.push(logStmt(db, a.month_id, c.get('admin'), `Kept ${a.name} on ${dayLabel(a.date)} ${timeLabel(a.start_time)} (cleared “can’t make it”)`));
   }
+  // Approve a request to join: they become a normal member of the shift and get their shifts email.
+  const approving = b.approve === true && a.requested;
+  if (approving) {
+    stmts.push(db.prepare('UPDATE assignments SET requested = 0 WHERE id = ?').bind(a.id));
+    stmts.push(logStmt(db, a.month_id, c.get('admin'), `Approved ${a.name}’s request to join ${dayLabel(a.date)} ${timeLabel(a.start_time)}`));
+  }
   if (stmts.length) await db.batch(stmts);
-  return c.json({ ok: true });
+  let emailed = false;
+  if (approving && emailOn(c.env)) {
+    const m = await getMonth(db, a.month_id);
+    if (m && m.status === 'published') {
+      try { emailed = (await notifyMonth(c, m, a.volunteer_id)).sent > 0; } catch (e) { console.error('approve email', e); }
+    }
+  }
+  return c.json({ ok: true, emailed });
 });
 
 app.delete('/api/admin/assignments/:id', async (c) => {
@@ -1651,7 +1679,9 @@ app.delete('/api/admin/assignments/:id', async (c) => {
   if (!a) return bad(c, 'Not found.', 404);
   await db.batch([
     db.prepare('UPDATE assignments SET removed_at = ?, removed_by = ? WHERE id = ?').bind(now(), c.get('admin'), a.id),
-    logStmt(db, a.month_id, c.get('admin'), `Took ${a.name} off ${dayLabel(a.date)} ${timeLabel(a.start_time)}`),
+    logStmt(db, a.month_id, c.get('admin'), a.requested
+      ? `Declined ${a.name}’s request to join ${dayLabel(a.date)} ${timeLabel(a.start_time)}`
+      : `Took ${a.name} off ${dayLabel(a.date)} ${timeLabel(a.start_time)}`),
   ]);
   return c.json({ ok: true });
 });
