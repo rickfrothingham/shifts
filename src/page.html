@@ -223,7 +223,7 @@
   .pill.green { background: var(--ok); color: var(--card); } .pill.grey { background: var(--panel); color: var(--muted); }
   .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
   .switch input { width: auto; }
-  .cand { display: flex; align-items: center; gap: 8px; padding: 7px 4px; border-radius: 10px; width: 100%; text-align: left; }
+  .cand { display: flex; align-items: center; gap: 8px; padding: 7px 4px 7px 8px; border-radius: 10px; width: 100%; text-align: left; }
   .cand:hover { background: var(--bg); }
   .cand .tick { width: 24px; height: 24px; border-radius: 6px; border: 2px solid var(--line); flex: none; display: grid; place-items: center; font-size: 14px; color: transparent; }
   .cand.on .tick { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
@@ -1598,7 +1598,6 @@ function candRow(d, s, r, p, count, lead) {
   const over = !self && max !== null && count > max;
   const dropped = r.asg && r.asg.dropped;
   const cnt = r.asg && r.asg.self ? 'joined' : p.max_shifts ? `${count} of ${p.max_shifts}` : (count ? `${count} assigned` : 'added by hand');
-  const shownRole = on ? r.asg.role : r.offered;
   const run = async (fn) => { try { await fn(); loadAdmin(); } catch (e) { toast(e.message); } };
   const assignAs = (role) => run(async () => {
     if (!on) await api('POST', `/api/admin/shifts/${s.id}/assign`, { volunteer_id: r.vid, role, detail: r.detail });
@@ -1616,7 +1615,7 @@ function candRow(d, s, r, p, count, lead) {
     // Offered to lead: assign as Lead (one per shift) or as Full Shift.
     const leadIsOther = lead && (!on || lead.id !== r.asg.id);
     row = h('div', { class: cls, title },
-      badge(shownRole), nameCell, h('span', { class: 'cnt' }, cnt),
+      nameCell, h('span', { class: 'cnt' }, cnt),
       h('span', { class: 'opts' },
         h('button', { class: 'opt lead' + (on && r.asg.role === 'lead' ? ' on' : ''), disabled: !!leadIsOther && !(on && r.asg.role === 'lead'),
           title: leadIsOther ? `${d.people.find((x) => x.volunteer_id === lead.volunteer_id)?.name || 'Someone'} is already the lead` : 'Assign as Shift Lead', onclick: () => assignAs('lead') }, badge('lead'), OPT_LABEL.lead),
@@ -1625,7 +1624,7 @@ function candRow(d, s, r, p, count, lead) {
     // Everyone else: one button showing the role they offered, so every row looks the same.
     const role = on ? r.asg.role : r.offered;
     row = h('div', { class: cls, title },
-      badge(shownRole), nameCell, h('span', { class: 'cnt' }, cnt),
+      nameCell, h('span', { class: 'cnt' }, cnt),
       h('span', { class: 'opts' },
         h('button', { class: `opt ${role}` + (on ? ' on' : ''), title: on ? 'Take off this shift' : `Assign as ${ROLE[role].name}`, onclick: () => (on ? unassign() : assignAs(role)) }, badge(role), OPT_LABEL[role])));
   }
