@@ -902,7 +902,7 @@ function dropout(s, undo) {
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: closeSheet }, 'OK')));
     return;
   }
-  const note = h('textarea', { placeholder: 'Optional: add a note, visible to admins and others on your shift', maxlength: 300 });
+  const note = h('textarea', { placeholder: 'Add a note, visible to admins and others on your shift', maxlength: 300 });
   const err = h('div', { class: 'err' });
   // Within 48 hours of the start (Eastern time): they need to reach the shift lead directly.
   const soon = zonedMs(s.date, s.start, PUB.timezone || 'America/New_York') - Date.now() < 48 * 3600e3;
@@ -910,10 +910,10 @@ function dropout(s, undo) {
   const leadContact = lead ? [h('b', {}, lead.name), lead.phone ? [', ', h('a', { href: `tel:${lead.phone.replace(/[^0-9+]/g, '')}` }, lead.phone)] : null] : null;
   const intro = soon
     ? [h('p', { style: 'color:var(--warn);font-weight:700;margin-bottom:4px' }, 'Your shift is scheduled to start within 48 hours.'),
-      h('p', { style: 'margin:4px 0' }, 'If it’s a minor change, leave a note below.'),
-      h('p', { style: 'margin:4px 0' }, lead ? ['If you need to cancel, please contact your shift lead ASAP: ', leadContact] : 'If you need to cancel, tap “I can’t make it” below.'),
+      h('p', { style: 'margin:4px 0' }, 'If it’s a minor change, add a note below.'),
+      h('p', { style: 'margin:4px 0' }, lead ? ['If you need to cancel, please click the button below and contact your shift lead ASAP: ', leadContact] : 'If you need to cancel, please click the button below.'),
       h('p', { class: 'small muted' }, 'We’ll also let the admins know so they can find a replacement. Thanks for telling us!')]
-    : h('p', {}, 'If it’s a minor change, leave a note here. If you can’t make it anymore, request a cancellation; admins will confirm coverage and update your shift.');
+    : h('p', {}, 'If it’s a minor change, add a note below. If you can’t make it anymore, request cancellation; admins will confirm coverage and update your shift.');
   openSheet('Need to request a change?',
     h('p', {}, `${fmtDayLong(s.date)}, ${shiftTitle(s)}`),
     intro, note, err,
@@ -928,10 +928,12 @@ function dropout(s, undo) {
       } }, 'Add a note'),
       // Cancelling is a request: they stay on the shift until an admin takes them off.
       h('button', { class: 'btn primary', onclick: async (e) => {
+        err.textContent = '';
+        if (!note.value.trim()) { err.textContent = 'Please add a note first (for example, why you can’t make it).'; note.focus(); return; }
         e.target.disabled = true;
         try { await api('POST', `/api/assignments/${s.assignment_id}/cancel-request`, { note: note.value }); closeSheet(); toast('Cancellation requested. You’re on the shift until an admin confirms coverage.'); loadPublic(); }
         catch (x) { err.textContent = x.message; e.target.disabled = false; }
-      } }, soon ? 'I can’t make it' : 'Cancel my shift')));
+      } }, 'Add note and cancel')));
 }
 
 // Epoch ms of a wall-clock date + time in a time zone (shift times are Eastern).

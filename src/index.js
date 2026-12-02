@@ -1016,6 +1016,7 @@ app.post('/api/assignments/:id/cancel-request', async (c) => {
   if (a.cancel_requested_at) return c.json({ ok: true, already: true });
   const b = await c.req.json().catch(() => ({}));
   const note = a.role === 'lead' ? '' : str(b.note, 300);
+  if (a.role !== 'lead' && !note) return bad(c, 'Please add a note first (for example, why you can’t make it).');
   const soon = zonedMs(a.date, a.start_time, tz(c)) - Date.now() < 48 * 3600e3;
   const what = a.role === 'lead' ? 'Shift Lead cancellation' : 'to cancel';
   const stmts = [
