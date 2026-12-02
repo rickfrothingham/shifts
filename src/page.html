@@ -702,7 +702,7 @@ function dropout(s, undo) {
   // Point them at the shift lead (s.crew is everyone else on this shift, with phones).
   const lead = s.role === 'lead' ? null : (s.crew || []).find((x) => x.role === 'lead');
   const leadLine = s.role === 'lead'
-    ? h('p', {}, 'You’re the shift lead, so please let the others on your shift know.')
+    ? h('p', {}, 'Please contact an admin to help find a replacement shift lead.')
     : lead ? h('p', {}, 'Please contact your shift lead to let them know: ', h('b', {}, lead.name),
       lead.phone ? [', ', h('a', { href: `tel:${lead.phone.replace(/[^0-9+]/g, '')}` }, lead.phone)] : null) : null;
   openSheet('Can’t make it?',
