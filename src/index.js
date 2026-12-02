@@ -644,6 +644,14 @@ const crewLine = (x) => `${x.name}, ${ROLE_NAMES[x.role]}${x.detail ? ` (${x.det
 // Event description for someone's own shift: their role and duties, then everyone else on it.
 const calDetails = (s) => [`Your role: ${ROLE_NAMES[s.role]}. ${roleDuty(s.role, s.detail)}`,
   s.crew.length ? 'On this shift:\n' + s.crew.map((x) => `- ${crewLine(x)}`).join('\n') : 'No one else on this shift yet.'].join('\n\n');
+// Epoch ms of a wall-clock date + time in a time zone (e.g. 2026-12-05 14:00 in New York).
+function zonedMs(date, time, zone) {
+  const [y, mo, d] = date.split('-').map(Number), [hh, mm] = String(time || '00:00').split(':').map(Number);
+  const guess = Date.UTC(y, mo - 1, d, hh, mm);
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    .formatToParts(new Date(guess)).map((x) => [x.type, x.value]));
+  return guess - (Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - guess);
+}
 const shiftLine = (s) => `${dayLabel(s.date)}, ${timeLabel(s.start)}–${timeLabel(s.end)}${s.label ? ' · ' + s.label : ''}`;
 const maxPhrase = (m) => (m === '3+' ? '3 or more shifts' : m === '1' ? 'up to 1 shift' : `up to ${m} shifts`);
 
@@ -709,6 +717,7 @@ app.get('/api/public', async (c) => {
     today, title: c.env.SITE_TITLE || 'Shifts', published, signups, me,
     turnstile_site_key: c.env.TURNSTILE_SITE_KEY || '',
     email_enabled: emailOn(c.env),
+    timezone: tz(c),
     calendar_title: c.env.CALENDAR_TITLE || c.env.SITE_TITLE || 'Shifts',
   });
 });
@@ -1003,15 +1012,24 @@ app.post('/api/assignments/:id/cancel-request', async (c) => {
   const db = c.env.DB;
   const { v, a, err } = await myAssignment(c);
   if (err) return err;
-  if (a.role !== 'lead') return bad(c, 'Only Shift Leads request cancellation this way.');
   if (a.date < todayIn(tz(c))) return bad(c, 'That shift is in the past.');
   if (a.cancel_requested_at) return c.json({ ok: true, already: true });
-  await db.batch([
+  const b = await c.req.json().catch(() => ({}));
+  const note = a.role === 'lead' ? '' : str(b.note, 300);
+  const soon = zonedMs(a.date, a.start_time, tz(c)) - Date.now() < 48 * 3600e3;
+  const what = a.role === 'lead' ? 'Shift Lead cancellation' : 'to cancel';
+  const stmts = [
     db.prepare('UPDATE assignments SET cancel_requested_at = ? WHERE id = ?').bind(now(), a.id),
-    logStmt(db, a.month_id, v.name, `${v.name} requested Shift Lead cancellation: ${dayLabel(a.date)} ${timeLabel(a.start_time)}`),
-  ]);
-  discordPost(c, [`🚨 **${v.name}** requested Shift Lead cancellation: ${shiftLine({ date: a.date, start: a.start_time, end: a.end_time, label: a.label })}`,
-    'They stay on the shift until an admin finds a replacement lead and takes them off.']);
+    logStmt(db, a.month_id, v.name, `${v.name} requested ${what}: ${dayLabel(a.date)} ${timeLabel(a.start_time)}${soon ? ' (within 48 hours)' : ''}${note ? `: “${note}”` : ''}`),
+  ];
+  // Anything they typed goes on the shift as their note (admins and crewmates see it).
+  if (note) stmts.push(db.prepare('UPDATE assignments SET vnote = ?, vnote_at = ? WHERE id = ?').bind((a.vnote ? a.vnote + '\n' : '') + note, now(), a.id));
+  await db.batch(stmts);
+  const line = shiftLine({ date: a.date, start: a.start_time, end: a.end_time, label: a.label });
+  discordPost(c, a.role === 'lead'
+    ? [`🚨 **${v.name}** requested Shift Lead cancellation: ${line}`, 'They stay on the shift until an admin finds a replacement lead and takes them off.']
+    : [`${soon ? '🚨' : '❌'} **${v.name}** requested to cancel: ${line} (${ROLE_NAMES[a.role]})${soon ? ' · **starts within 48 hours**' : ''}`,
+      note ? discordQuote(note) : null, 'They stay on the shift until an admin confirms coverage and takes them off.']);
   return c.json({ ok: true });
 });
 
@@ -1645,7 +1663,7 @@ app.patch('/api/admin/assignments/:id', async (c) => {
   }
   if (b.keep_lead === true && a.cancel_requested_at) {
     stmts.push(db.prepare('UPDATE assignments SET cancel_requested_at = NULL WHERE id = ?').bind(a.id));
-    stmts.push(logStmt(db, a.month_id, c.get('admin'), `Kept ${a.name} as lead on ${dayLabel(a.date)} ${timeLabel(a.start_time)} (cleared cancellation request)`));
+    stmts.push(logStmt(db, a.month_id, c.get('admin'), `Kept ${a.name}${a.role === 'lead' ? ' as lead' : ''} on ${dayLabel(a.date)} ${timeLabel(a.start_time)} (cleared cancellation request)`));
   }
   if (b.clear_note === true && a.vnote) {
     stmts.push(db.prepare("UPDATE assignments SET vnote = '', vnote_at = NULL WHERE id = ?").bind(a.id));
