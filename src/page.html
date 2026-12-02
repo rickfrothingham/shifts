@@ -847,7 +847,7 @@ function renderWizard() {
         h('p', { class: 'steplabel' }, 'Hoo are You?'),
         h('label', { class: 'f' }, 'Your name'), name,
         h('label', { class: 'f' }, 'Email'), email,
-        PUB.email_enabled ? h('p', { class: 'small muted' }, 'We will email you confirmation, with a link to edit your responses. We’ll email you again when we assign your shift(s), with add-to-calendar links.') : null,
+        PUB.email_enabled ? h('p', { class: 'small muted' }, h('div', {}, 'We’ll send you a confirmation, with a link to edit your responses if needed'), h('div', { style: 'margin-top:6px' }, 'We’ll email again when we assign your shift(s), with add-to-calendar links')) : null,
         err),
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: async (e) => {
         const msg = !W.name.trim() ? 'Please enter your name.'
