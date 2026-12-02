@@ -794,6 +794,16 @@ function dropout(s, undo) {
     api('POST', `/api/assignments/${s.assignment_id}/dropout`, { undo: true }).then(() => { toast('Done'); loadPublic(); }).catch((e) => toast(e.message));
     return;
   }
+  // Shift leads can't drop out here: admins need to find a new lead first, via Discord.
+  if (s.role === 'lead') {
+    openSheet('Can’t make it?',
+      h('p', {}, `${fmtDayLong(s.date)}, ${shiftTitle(s)}`),
+      h('p', {}, 'Shift leads cannot cancel using this tool. Please post in the ',
+        h('a', { href: 'https://discord.com/channels/1349783081434742864/1528087258245238815', target: '_blank', rel: 'noopener' }, '#public-hours discord channel'),
+        ', admins will help find a new lead to cover this shift, and then can manually remove you.'),
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: closeSheet }, 'I understand')));
+    return;
+  }
   const note = h('textarea', { placeholder: 'Optional: anything admins should know?', maxlength: 300 });
   const err = h('div', { class: 'err' });
   // Point them at the shift lead (s.crew is everyone else on this shift, with phones).

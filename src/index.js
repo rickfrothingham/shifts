@@ -944,6 +944,7 @@ app.post('/api/assignments/:id/dropout', async (c) => {
   if (!a || a.volunteer_id !== v.id) return bad(c, 'Shift not found.', 404);
   if (a.date < todayIn(tz(c))) return bad(c, 'That shift is in the past.');
   const undo = b.undo === true;
+  if (!undo && a.role === 'lead') return bad(c, 'Shift leads can’t cancel here. Please post in the #public-hours Discord channel so admins can find a new lead.');
   await db.batch([
     db.prepare('UPDATE assignments SET dropout_at = ?, dropout_note = ? WHERE id = ?').bind(undo ? null : now(), undo ? '' : str(b.note, 300), a.id),
     logStmt(db, a.month_id, v.name, `${v.name} ${undo ? 'can make it again' : 'can’t make it anymore'}: ${dayLabel(a.date)} ${timeLabel(a.start_time)}`),
