@@ -520,6 +520,25 @@ async function newLink(c, volunteerId) {
   return `${origin(c)}/#me=${token}`;
 }
 
+// ---------- Discord ----------
+// Posts a short message to the admins' Discord channel (DISCORD_WEBHOOK_URL secret) when a
+// volunteer adds a note, says they can't make it, or joins a shift. Sent in the background:
+// it never slows down or breaks what the volunteer is doing. Mentions are switched off, so
+// "@everyone" typed in a note can't ping anyone.
+function discordPost(c, lines) {
+  const url = c.env.DISCORD_WEBHOOK_URL;
+  if (!url) return;
+  const content = [...lines.filter(Boolean), `[Open admin page](<${origin(c)}/#admin>)`].join('\n').slice(0, 1900);
+  const send = fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
+  }).then((r) => { if (!r.ok) console.error('discord', r.status); }).catch((e) => console.error('discord', e));
+  try { c.executionCtx.waitUntil(send); } catch { /* no execution context (tests): fire and forget */ }
+}
+// Quote someone's text on its own lines in Discord.
+const discordQuote = (t) => String(t).split('\n').map((x) => `> ${x}`).join('\n');
+
 // ---------- Email (Resend) ----------
 // Turned on by the RESEND_API_KEY secret plus the EMAIL_FROM variable. With EMAIL_DEV_LOG=1
 // (local testing only) emails are written to the log instead of sent.
@@ -930,6 +949,8 @@ app.post('/api/shifts/:id/join', async (c) => {
       .bind(s.id, v.id, b.role, detail, v.name, t),
     logStmt(db, s.month_id, v.name, `Joined ${shiftLine({ date: s.date, start: s.start_time, end: s.end_time, label: s.label })} as ${ROLE_NAMES[b.role]} (from the calendar)`),
   ]);
+  discordPost(c, [`➕ **${v.name}** joined ${shiftLine({ date: s.date, start: s.start_time, end: s.end_time, label: s.label })} as ${ROLE_NAMES[b.role]}`,
+    detail ? discordQuote(detail) : null]);
   let emailed = false;
   if (emailOn(c.env) && v.email) {
     try { emailed = (await notifyMonth(c, { id: s.month_id, ym: s.ym }, v.id)).sent > 0; } catch (e) { console.error('join email', e); }
@@ -943,7 +964,7 @@ async function myAssignment(c) {
   const v = await volunteerFromToken(c);
   if (!v) return { err: bad(c, 'We couldn’t tell who you are on this device. Please use your personal link.', 401) };
   const a = await c.env.DB.prepare(
-    `SELECT a.*, s.date, s.start_time, s.month_id FROM assignments a JOIN shifts s ON s.id = a.shift_id
+    `SELECT a.*, s.date, s.start_time, s.end_time, s.label, s.month_id FROM assignments a JOIN shifts s ON s.id = a.shift_id
      WHERE a.id = ? AND a.removed_at IS NULL`
   ).bind(parseInt(c.req.param('id'), 10)).first();
   if (!a || a.volunteer_id !== v.id) return { err: bad(c, 'Shift not found.', 404) };
@@ -963,6 +984,7 @@ app.post('/api/assignments/:id/note', async (c) => {
     db.prepare('UPDATE assignments SET vnote = ?, vnote_at = ? WHERE id = ?').bind(all, now(), a.id),
     logStmt(db, a.month_id, v.name, `${v.name} added a note about ${dayLabel(a.date)} ${timeLabel(a.start_time)}: “${note}”`),
   ]);
+  discordPost(c, [`📝 **${v.name}** added a note: ${shiftLine({ date: a.date, start: a.start_time, end: a.end_time, label: a.label })} (${ROLE_NAMES[a.role]})`, discordQuote(note)]);
   return c.json({ ok: true });
 });
 
@@ -989,7 +1011,7 @@ app.post('/api/assignments/:id/dropout', async (c) => {
   if (!v) return bad(c, 'We couldn’t tell who you are on this device. Please use your personal link.', 401);
   const b = await c.req.json().catch(() => ({}));
   const a = await db.prepare(
-    `SELECT a.*, s.date, s.start_time, s.month_id FROM assignments a JOIN shifts s ON s.id = a.shift_id
+    `SELECT a.*, s.date, s.start_time, s.end_time, s.label, s.month_id FROM assignments a JOIN shifts s ON s.id = a.shift_id
      WHERE a.id = ? AND a.removed_at IS NULL`
   ).bind(parseInt(c.req.param('id'), 10)).first();
   if (!a || a.volunteer_id !== v.id) return bad(c, 'Shift not found.', 404);
@@ -1000,6 +1022,8 @@ app.post('/api/assignments/:id/dropout', async (c) => {
     db.prepare('UPDATE assignments SET dropout_at = ?, dropout_note = ? WHERE id = ?').bind(undo ? null : now(), undo ? '' : str(b.note, 300), a.id),
     logStmt(db, a.month_id, v.name, `${v.name} ${undo ? 'can make it again' : 'can’t make it anymore'}: ${dayLabel(a.date)} ${timeLabel(a.start_time)}`),
   ]);
+  const note = str(b.note, 300);
+  if (!undo) discordPost(c, [`❌ **${v.name}** can't make it: ${shiftLine({ date: a.date, start: a.start_time, end: a.end_time, label: a.label })} (${ROLE_NAMES[a.role]})`, note ? discordQuote(note) : null]);
   return c.json({ ok: true });
 });
 

@@ -378,7 +378,10 @@ function takeTokenFromLink() {
 }
 takeTokenFromLink();
 // A personal link opened in a tab that already has the site open only changes the #part.
-window.addEventListener('hashchange', () => { if (takeTokenFromLink()) { closeSheet(); setView('public'); } });
+window.addEventListener('hashchange', () => {
+  if (takeTokenFromLink()) { closeSheet(); setView('public'); return; }
+  if (location.hash === '#admin') { history.replaceState(null, '', location.pathname + location.search); if (ADMIN) setView('admin'); else loginSheet(); }
+});
 const personalLink = (t) => `${location.origin}${location.pathname}#me=${t}`;
 
 // ---------- API ----------
@@ -1895,7 +1898,11 @@ function editPersonSheet(d, p) {
 (async function start() {
   try { ADMIN = (await api('GET', '/api/admin/whoami')).name || null; } catch { ADMIN = null; }
   renderHeader();
-  setView(ADMIN && VIEW === 'admin' ? 'admin' : 'public');
+  // Links to /#admin (e.g. from Discord) open the admin page, asking for the password if needed.
+  const wantAdmin = location.hash === '#admin';
+  if (wantAdmin) history.replaceState(null, '', location.pathname + location.search);
+  setView(ADMIN && (wantAdmin || VIEW === 'admin') ? 'admin' : 'public');
+  if (wantAdmin && !ADMIN) loginSheet();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#sheetBg').classList.contains('open')) (VIEW === 'admin' ? loadAdmin() : loadPublic()); });
 })();
 </script>
