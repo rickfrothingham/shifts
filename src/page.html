@@ -699,9 +699,16 @@ function dropout(s, undo) {
   }
   const note = h('textarea', { placeholder: 'Optional: anything admins should know?', maxlength: 300 });
   const err = h('div', { class: 'err' });
+  // Point them at the shift lead (s.crew is everyone else on this shift, with phones).
+  const lead = s.role === 'lead' ? null : (s.crew || []).find((x) => x.role === 'lead');
+  const leadLine = s.role === 'lead'
+    ? h('p', {}, 'You’re the shift lead, so please let the others on your shift know.')
+    : lead ? h('p', {}, 'Please contact your shift lead to let them know: ', h('b', {}, lead.name),
+      lead.phone ? [', ', h('a', { href: `tel:${lead.phone.replace(/[^0-9+]/g, '')}` }, lead.phone)] : null) : null;
   openSheet('Can’t make it?',
     h('p', {}, `${fmtDayLong(s.date)}, ${shiftTitle(s)}`),
-    h('p', { class: 'small muted' }, 'We’ll let the admins know so they can find someone else. Thanks for telling us.'),
+    leadLine,
+    h('p', { class: 'small muted' }, `We’ll${leadLine ? ' also' : ''} let the admins know so they can adjust the schedule. Thanks for telling us!`),
     note, err,
     h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Never mind'),
       h('button', { class: 'btn primary', onclick: async (e) => {
