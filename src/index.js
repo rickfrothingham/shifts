@@ -191,6 +191,10 @@ const MIGRATIONS = [
   [
     `ALTER TABLE assignments ADD COLUMN requested INTEGER NOT NULL DEFAULT 0`,
   ],
+  // 8: when the "your shift is coming up" reminder went out (one per assignment)
+  [
+    `ALTER TABLE assignments ADD COLUMN reminded_at TEXT`,
+  ],
 ];
 
 let schemaReady = null;
@@ -1382,6 +1386,12 @@ async function notifyMonth(c, month, onlyVolunteerId = null) {
       'INSERT INTO notified (month_id, volunteer_id, summary, at) VALUES (?, ?, ?, ?) ON CONFLICT(month_id, volunteer_id) DO UPDATE SET summary = excluded.summary, at = excluded.at'
     ).bind(month.id, m._p.volunteer_id, m._p.summary, t)));
     if (onlyVolunteerId == null) await logStmt(db, month.id, c.get('admin'), `Emailed ${r.sent} ${r.sent === 1 ? 'person' : 'people'} about their shifts`).run();
+    // Shifts starting within the reminder window were just covered by this email: skip their reminder.
+    const hours = Number(c.env.REMINDER_HOURS ?? 48), zone = tz(c), cutoff = Date.now() + hours * 3600e3;
+    const covered = okMsgs.flatMap((m) => m._p.shifts.filter((sh) => !sh.dropped && zonedMs(sh.date, sh.start, zone) <= cutoff).map((sh) => [m._p.volunteer_id, sh.id]));
+    if (hours && covered.length) await db.batch(covered.map(([vid, sid]) => db.prepare(
+      'UPDATE assignments SET reminded_at = ? WHERE volunteer_id = ? AND shift_id = ? AND removed_at IS NULL AND reminded_at IS NULL'
+    ).bind(t, vid, sid)));
   }
   return result;
 }
@@ -1831,4 +1841,72 @@ app.onError((err, c) => {
   return c.json({ error: 'Something went wrong. Please try again.' }, 500);
 });
 
-export default app;
+// ---------- Shift reminders (runs every hour) ----------
+// Everyone on a shift that starts within the next REMINDER_HOURS (default 48) gets one reminder
+// email: their role, duties, who else is on, phone numbers and notes, plus their personal link.
+// Only published, running shifts; approved people who haven't been taken off; once per assignment.
+// Set REMINDER_HOURS to "0" to switch reminders off. Links use SITE_URL (no request to read it from).
+async function sendReminders(env, ctx) {
+  const hours = Number(env.REMINDER_HOURS ?? 48);
+  if (!hours || !env.SITE_URL || !emailOn(env)) return { skipped: true };
+  const db = env.DB;
+  await ensureSchema(db);
+  // A stand-in for the request context the email helpers expect.
+  const c = { env, executionCtx: ctx, req: { url: env.SITE_URL }, get: () => 'Reminder' };
+  const zone = tz(c), nowMs = Date.now();
+  const today = todayIn(zone);
+  const until = new Date(nowMs + (hours + 24) * 3600e3).toISOString().slice(0, 10); // rough date window, refined below
+  const rows = (await db.prepare(
+    `SELECT a.id, a.volunteer_id, a.role, a.detail, a.cancel_requested_at, a.vnote,
+            s.id AS shift_id, s.date, s.start_time, s.end_time, s.label, s.month_id, v.name, v.email
+     FROM assignments a JOIN shifts s ON s.id = a.shift_id JOIN months m ON m.id = s.month_id JOIN volunteers v ON v.id = a.volunteer_id
+     WHERE a.removed_at IS NULL AND a.dropout_at IS NULL AND a.requested = 0 AND a.reminded_at IS NULL
+       AND s.deleted_at IS NULL AND s.running = 1 AND m.deleted_at IS NULL AND m.status = 'published'
+       AND v.deleted_at IS NULL AND s.date >= ? AND s.date <= ?`
+  ).bind(today, until).all()).results.filter((r) => {
+    const startMs = zonedMs(r.date, r.start_time, zone);
+    return startMs > nowMs && startMs - nowMs <= hours * 3600e3;
+  });
+  if (!rows.length) return { sent: 0 };
+  const crew = await crewOf(db, [...new Set(rows.map((r) => r.shift_id))]);
+  const notes = {};
+  for (const r of (await db.prepare(
+    `SELECT shift_id, volunteer_id, vnote FROM assignments WHERE removed_at IS NULL AND requested = 0 AND vnote != '' AND shift_id IN (${[...new Set(rows.map((r) => r.shift_id))].join(',')})`
+  ).all()).results) notes[`${r.shift_id}:${r.volunteer_id}`] = r.vnote;
+  const msgs = [], msgIds = [], noEmailIds = [];
+  for (const r of rows) {
+    if (!r.email) { noEmailIds.push(r.id); continue; } // nothing to send; don't look again every hour
+    const s = { id: r.shift_id, date: r.date, start: r.start_time, end: r.end_time, label: r.label, role: r.role, detail: r.detail,
+      crew: (crew[r.shift_id] || []).filter((x) => x.volunteer_id !== r.volunteer_id) };
+    const link = await newLink(c, r.volunteer_id);
+    const crewLines = s.crew.map((x) => crewLine(x) + (notes[`${r.shift_id}:${x.volunteer_id}`] ? ` (note: ${notes[`${r.shift_id}:${x.volunteer_id}`].replace(/\n/g, ' / ')})` : ''));
+    const body = emailBody(c, {
+      heading: `Reminder: your shift is coming up`,
+      paras: [`Hi ${firstName(r.name)}, just a reminder that you’re on this shift:`,
+        r.cancel_requested_at ? 'You asked to cancel this shift. Until an admin confirms coverage you’re still on it, so please check with your shift lead.' : null].filter(Boolean),
+      list: [{
+        title: shiftLine(s),
+        sub: `Your role: ${ROLE_NAMES[s.role]}`,
+        body: roleDuty(s.role, s.detail),
+        lines: [...(crewLines.length ? ['On this shift:', ...crewLines] : ['No one else on this shift yet.']),
+          ...(r.vnote ? [`Your note: ${r.vnote.replace(/\n/g, ' / ')}`] : [])],
+        link: { text: 'Add to Google Calendar', href: gcalLink(c, s, ROLE_NAMES[s.role], calDetails(s), link) },
+      }],
+      button: { text: 'View or edit your shift details', href: link },
+    });
+    msgs.push({ to: r.email, subject: `Reminder: ${calTitle(env, ROLE_NAMES[s.role])}, ${shiftLine(s)}`, ...body, volunteer_id: r.volunteer_id, month_id: r.month_id, kind: 'reminder' });
+    msgIds.push(r.id);
+  }
+  const res = msgs.length ? await sendEmails(c, msgs) : { sent: 0, failed: 0, oks: [] };
+  // Mark as reminded: those whose email went out, and people with no email. Failed sends retry next hour.
+  const done = [...noEmailIds, ...msgIds.filter((_, i) => res.oks[i])];
+  if (done.length) await db.prepare(`UPDATE assignments SET reminded_at = ? WHERE id IN (${done.join(',')})`).bind(now()).run();
+  return { sent: res.sent, failed: res.failed };
+}
+
+export default {
+  fetch: app.fetch,
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(sendReminders(env, ctx).then((r) => console.log('reminders', JSON.stringify(r))).catch((e) => console.error('reminders', e)));
+  },
+};

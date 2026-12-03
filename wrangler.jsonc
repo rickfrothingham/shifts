@@ -36,6 +36,13 @@
     // EMAIL_FROM must be an address on the domain verified in Resend.
     "EMAIL_FROM": "futurehooman shifts <shifts@updates.futurehooman.com>",
     // Where replies go (e.g. an organizer's inbox). Empty = replies go to EMAIL_FROM.
-    "EMAIL_REPLY_TO": ""
-  }
+    "EMAIL_REPLY_TO": "",
+    // The site's address, for links in emails sent by the hourly reminder job (no web request to read it from).
+    "SITE_URL": "https://shifts.rickfrothingham.workers.dev",
+    // Reminder emails go out this many hours before a shift starts. "0" turns reminders off.
+    "REMINDER_HOURS": "48"
+  },
+
+  // Every hour, on the hour (UTC): send shift reminders.
+  "triggers": { "crons": ["0 * * * *"] }
 }
