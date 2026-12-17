@@ -1038,7 +1038,7 @@ function renderWizard() {
       // Shifts they didn't answer count as "Can't make it".
       for (const s of W.month.shifts) if (!W.picks[s.id]) W.cant.add(s.id);
       W.step = 3; renderWizard();
-    } }, 'Next: max shifts →');
+    } }, 'Next');
     wizardFrame(`${W.month.label} Availability`, 2, renderPicker(err), h('div', { class: 'actions' }, W.editing ? null : back(1), nextBtn));
     return;
   }
