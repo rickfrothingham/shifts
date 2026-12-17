@@ -674,7 +674,8 @@ app.get('/api/public', async (c) => {
   const openShifts = await shiftsOf(db, signupMonths.filter((m) => m.status === 'open').map((m) => m.id));
   const signups = signupMonths.map((m) => ({
     id: m.id, ym: m.ym, label: monthLabel(m.ym), deadline: m.deadline,
-    accepting: m.status === 'open' && (!m.deadline || today <= m.deadline),
+    // The deadline is only shown to volunteers; signups stay open until an admin moves the month to scheduling.
+    accepting: m.status === 'open',
     shifts: m.status === 'open'
       ? openShifts.filter((s) => s.month_id === m.id).map((s) => ({ id: s.id, date: s.date, start: s.start_time, end: s.end_time, label: s.label }))
       : [],
@@ -748,7 +749,6 @@ app.post('/api/signup', async (c) => {
   const today = todayIn(tz(c));
   const month = await getMonth(db, parseInt(b.month_id, 10));
   if (!month || month.status !== 'open') return bad(c, 'Signups for this month are closed.');
-  if (month.deadline && today > month.deadline) return bad(c, 'The signup deadline for this month has passed.');
 
   const name = str(b.name, 80);
   const phone = str(b.phone, 40);

@@ -1436,7 +1436,7 @@ function stageActions(d) {
       h('span', { class: 'small muted' }, 'Volunteers can’t see this month yet. Add the possible shifts, set a deadline, then open signups.'),
       h('div', { class: 'row', style: 'width:100%' }, h('label', { class: 'small muted' }, 'Signup deadline'), deadline, h('span', { class: 'spacer' }),
         h('button', { class: 'btn primary', disabled: !d.shifts.length, onclick: () => confirmSheet('Open signups?',
-          [`${d.shifts.length} shift${d.shifts.length === 1 ? '' : 's'} will appear on the public page for anyone to sign up.`, m.deadline ? `Signups close at the end of ${fmtDayLong(m.deadline)}.` : 'There’s no deadline set. You can close signups by hand.'],
+          [`${d.shifts.length} shift${d.shifts.length === 1 ? '' : 's'} will appear on the public page for anyone to sign up.`, m.deadline ? `Volunteers will see “Sign up by ${fmtDayLong(m.deadline)}”. Signups stay open until you move the month to scheduling.` : 'There’s no deadline set. Signups stay open until you move the month to scheduling.'],
           'Open signups', () => setStatus('open')) }, 'Open signups →')),
       h('div', { class: 'row', style: 'width:100%' }, h('span', { class: 'spacer' }),
         h('button', { class: 'btn link small', disabled: !d.shifts.length, onclick: () => confirmSheet('Skip signups?',
@@ -1445,7 +1445,7 @@ function stageActions(d) {
   } else if (m.status === 'open') {
     const closed = m.deadline && AM.today > m.deadline;
     put(bar,
-      h('span', { class: 'small muted' }, closed ? 'The deadline has passed, so the form no longer accepts signups.' : 'Volunteers can sign up now. Share the page link with the community.'),
+      h('span', { class: 'small muted' }, closed ? 'The deadline has passed. Late signups still come in until you move this month to scheduling.' : 'Volunteers can sign up now. Share the page link with the community.'),
       h('div', { class: 'row', style: 'width:100%' }, h('label', { class: 'small muted' }, 'Deadline'), deadline,
         h('button', { class: 'btn small', onclick: () => copy(location.origin + '/') }, 'Copy page link'), h('span', { class: 'spacer' }),
         h('button', { class: 'btn link small', onclick: () => setStatus('draft') }, '← Back to draft'),
