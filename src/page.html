@@ -1247,9 +1247,12 @@ const nextYm = (ym) => { const [y, m] = ym.split('-').map(Number); return m === 
 // "This month" for planning purposes: in a month's last week, next month is what matters.
 function planningYm() { const d = dateObj(AM.today); d.setDate(d.getDate() + 7); return d.toLocaleDateString('en-CA').slice(0, 7); }
 function monthList() {
-  const cur = planningYm();
-  const list = AM.months.map((m) => ({ ...m }));
-  for (const ym of [cur, nextYm(cur)]) if (!list.some((m) => m.ym === ym)) list.push({ id: 'v:' + ym, ym, label: monthName(ym), virtual: true });
+  // Months that have ended are hidden (they stay in the database). A set-up current month still shows.
+  // "Not set up" placeholders are offered for next month, and in a month's last week the one after too.
+  const thisYm = AM.today.slice(0, 7), next = nextYm(thisYm);
+  const list = AM.months.filter((m) => m.ym >= thisYm).map((m) => ({ ...m }));
+  const want = planningYm() >= next ? [next, nextYm(next)] : [next];
+  for (const ym of want) if (!list.some((m) => m.ym === ym)) list.push({ id: 'v:' + ym, ym, label: monthName(ym), virtual: true });
   return list.sort((a, b) => a.ym.localeCompare(b.ym));
 }
 
