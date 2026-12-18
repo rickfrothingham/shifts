@@ -1676,8 +1676,9 @@ function deleteMonth(m) {
     h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: closeSheet }, 'Cancel'),
       h('button', { class: 'btn primary', onclick: async () => { try { await api('DELETE', `/api/admin/months/${m.id}`); closeSheet(); AM.monthId = null; loadAdmin(); } catch (e) { toast(e.message); } } }, 'Delete')));
 }
+const starterToast = (out) => { if (out.shifts) toast(`Added ${out.shifts} starter shifts (Thu–Sat, 6–10pm, no third Friday). Delete any you don’t need.`); };
 async function createMonth(ym) {
-  try { const out = await api('POST', '/api/admin/months', { ym }); selectMonth(out.id); } catch (e) { toast(e.message); }
+  try { const out = await api('POST', '/api/admin/months', { ym }); selectMonth(out.id); starterToast(out); } catch (e) { toast(e.message); }
 }
 function newMonthSheet() {
   const taken = new Set(AM.months.map((m) => m.ym));
@@ -1692,7 +1693,7 @@ function newMonthSheet() {
   const err = h('div', { class: 'err' });
   openSheet('New month', h('label', { class: 'f' }, 'Which month?'), sel, err,
     h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: async () => {
-      try { const out = await api('POST', '/api/admin/months', { ym: sel.value }); closeSheet(); selectMonth(out.id); } catch (e) { err.textContent = e.message; }
+      try { const out = await api('POST', '/api/admin/months', { ym: sel.value }); closeSheet(); selectMonth(out.id); starterToast(out); } catch (e) { err.textContent = e.message; }
     } }, 'Create')));
 }
 

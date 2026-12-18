@@ -1283,6 +1283,20 @@ app.get('/api/admin/months', async (c) => {
   });
 });
 
+// Every Thursday, Friday and Saturday in a month (YYYY-MM), minus the third Friday.
+function defaultShiftDates(ym) {
+  const [y, mo] = ym.split('-').map(Number);
+  const days = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  const out = [];
+  let fridays = 0;
+  for (let d = 1; d <= days; d++) {
+    const wd = new Date(Date.UTC(y, mo - 1, d)).getUTCDay(); // 4 Thu, 5 Fri, 6 Sat
+    if (wd === 5 && ++fridays === 3) continue;
+    if (wd >= 4 && wd <= 6) out.push(`${ym}-${String(d).padStart(2, '0')}`);
+  }
+  return out;
+}
+
 app.post('/api/admin/months', async (c) => {
   const db = c.env.DB;
   const b = await c.req.json().catch(() => ({}));
@@ -1291,8 +1305,15 @@ app.post('/api/admin/months', async (c) => {
   if (dupe) return bad(c, `${monthLabel(b.ym)} already exists.`);
   const t = now();
   const m = await db.prepare("INSERT INTO months (ym, status, created_at, updated_at) VALUES (?, 'draft', ?, ?) RETURNING id").bind(b.ym, t, t).first();
-  await logStmt(db, m.id, c.get('admin'), `Created ${monthLabel(b.ym)}`).run();
-  return c.json({ id: m.id });
+  // Start with a 6–10pm shift on every Thursday, Friday and Saturday, except the third Friday
+  // (party night). Admins delete the ones they don't need.
+  const dates = defaultShiftDates(b.ym);
+  await db.batch([
+    ...dates.map((d) => db.prepare('INSERT INTO shifts (month_id, date, start_time, end_time, label, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(m.id, d, '18:00', '22:00', '', t, t)),
+    logStmt(db, m.id, c.get('admin'), `Created ${monthLabel(b.ym)} with ${dates.length} starter shifts (Thu/Fri/Sat 6–10pm, skipping the third Friday)`),
+  ]);
+  return c.json({ id: m.id, shifts: dates.length });
 });
 
 // ---------- Telling people about their shifts ----------
